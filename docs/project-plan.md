@@ -1,0 +1,195 @@
+# Project Plan
+
+Version 0.1. Work breakdown for Kestrel v1.0. IDs refer to [product-requirements.md](product-requirements.md) (FR/NFR), [risks-and-open-questions.md](risks-and-open-questions.md) (R/V/D) and [attack-scenarios.md](attack-scenarios.md) (TC).
+
+## 1. Assumptions
+
+| Assumption | Value | Change it if |
+|---|---|---|
+| Sprint length | 1 week (Sprint 3: 2 weeks) | Available time is lower; switch to 2-week sprints and keep the same order. |
+| Capacity | 15 to 20 hours per week, one person | Estimates below exceed what you actually have after Sprint 1. |
+| Start | Monday 2026-11-23 | |
+| Estimates | Rough hours per task, for planning only | Replace with actuals as tasks close; re-plan at each sprint review. |
+
+The holiday weeks around 2026-12-25 and 2027-01-01 fall in Sprints 4 and 5. Treat them as buffer if needed.
+
+## 2. Timeline
+
+| Sprint | Weeks | Dates (planned) | Theme | Exit criterion |
+|---|---|---|---|---|
+| 0 | 1 | 2026-11-23 to 11-29 | Setup and decisions | Cluster runs, repo pushed, decisions recorded |
+| 1 | 1 | 2026-11-30 to 12-06 | Lab and detection | All six scenarios produce raw Falco alerts with k8s context |
+| 2 | 1 | 2026-12-07 to 12-13 | Responder core | Responder in dry-run writes "would do" records for all six scenarios in the lab |
+| 3 | 2 | 2026-12-14 to 12-27 | Response actions | Live responses match the policy; evidence passes `sha256sum -c` |
+| 4 | 1 | 2026-12-28 to 2027-01-03 | CI and supply chain | CI green, e2e passes, signed image in GHCR |
+| 5 | 1 | 2027-01-04 to 01-10 | Observability and benchmark | Dashboards provisioned; p50/p95 table filled with measured data |
+| 6 | 1 | 2027-01-11 to 01-17 | Documentation and release | All PRD section 8 success criteria met; `v1.0.0` tagged |
+
+### Why this order
+
+- **Detection before the responder.** R-02 (API server rule on k3s) and R-03 (missing k8s fields in output) can change the responder design. Sprint 1 surfaces them before any responder code depends on the payload shape. Real payloads captured in Sprint 1 become the test fixtures for Sprint 2.
+- **Dry-run before live actions.** Sprint 2 ends with a responder that cannot change anything, which matches the rollout procedure in [policy-reference.md](policy-reference.md) section 7.
+- **CI after the code exists.** Lint, type check and unit tests run from Sprint 0. Heavier supply chain jobs and e2e come in Sprint 4, when there is an image and a chart to test.
+- **Benchmark last.** MTTR numbers mean something only once the full chain and its observability are stable.
+
+```mermaid
+flowchart LR
+    S0[S0 Setup] --> S1[S1 Lab + detection]
+    S1 -->|payload fixtures, priorities| S2[S2 Responder core]
+    S2 --> S3[S3 Actions + Helm]
+    S3 --> S4[S4 CI + e2e]
+    S3 --> S5[S5 Observability + benchmark]
+    S4 --> S6[S6 Docs + release]
+    S5 --> S6
+```
+
+## 3. Sprint backlog
+
+### Sprint 0: Setup and decisions
+
+Goal: a running empty cluster, a repo with CI for code quality, and every blocking decision made.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S0-01 | Answer decisions D-01 to D-12; update ADR statuses (Proposed to Accepted or rejected). | D-01..D-12, ADR-0002/0004/0005/0006 | 2 h |
+| S0-02 | Create Ubuntu 24.04 VM (4 vCPU, 8 GB) on the chosen hypervisor; take a clean snapshot. | D-01 | 2 h |
+| S0-03 | `infra/k3s/install.sh`: pinned k3s version, `--disable traefik`; confirm the network policy controller runs; record pod/service CIDRs. | V-08 | 2 h |
+| S0-04 | Create GitHub repo, `.gitignore`, license, branch protection on `main`, Dependabot for Actions and pip. | D-02, NFR-SUP-02 | 1 h |
+| S0-05 | `responder/` skeleton: `uv init`, `pyproject.toml` with ruff, mypy strict and pytest config, pinned Python version. | V-12, D-12, NFR-QUA-01 | 2 h |
+| S0-06 | `ci.yml` with `lint`, `typecheck`, `test` jobs; actions pinned to SHA; `permissions: contents: read`. | NFR-SUP-02 | 2 h |
+
+Sprint 0 total: about 11 h.
+
+### Sprint 1: Lab and detection
+
+Goal: every scenario produces the expected Falco alert, with namespace, pod and container ID in `output_fields`.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S1-01 | Pin the Falco chart; run `helm show values`; write `infra/falco/values.yaml` (modern_ebpf, `tty=true`, Falcosidekick, web UI). Record verified keys. | V-01, V-03 | 3 h |
+| S1-02 | Configure the Falcosidekick Discord output to the raw-alert channel. | V-02, D-07 | 1 h |
+| S1-03 | Build vulnerable-app: command injection endpoint, root user, writable FS, no `emptyDir` on `/tmp`, SA token mounted, banner, README of weaknesses. | FR-LAB-01, R-05, D-06 | 3 h |
+| S1-04 | Build the attacker image and Deployment: listener on 9001, payload server on 8000, fake pool on 3333/4444. | FR-LAB-04, R-06 | 2 h |
+| S1-05 | `attacks/` scripts and Makefile (`attack-1` to `attack-6`, `attack-all`), `inject` helper, `attack_start_ns` logging. At this stage the scripts check for the Falco alert only. | FR-LAB-02 | 3 h |
+| S1-06 | Run scenarios 1 to 6; copy installed rule priorities into attack-scenarios section 2. | V-05 | 1 h |
+| S1-07 | Check every rule's output for k8s fields; configure append output if any are missing. | R-03, V-04 | 2 h |
+| S1-08 | Write and validate the custom mining rule `kestrel_rules.yaml`. | FR-LAB-03, V-06, V-07 | 2 h |
+| S1-09 | Investigate scenarios that do not fire (API server rule on k3s, sensitive-file exceptions); add an override if needed and document why. | R-02, R-04 | 2 h |
+| S1-10 | Save one real Falcosidekick payload per scenario as `responder/tests/fixtures/falco/*.json`. | FR-ING-04 | 1 h |
+
+Sprint 1 total: about 20 h. If time runs short, S1-02 can move to Sprint 3.
+
+### Sprint 2: Responder core
+
+Goal: the responder receives real alerts, applies every safeguard and the policy, and records what it would do, without changing anything.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S2-01 | `models/falco.py`: `FalcoEvent`, `Priority`, nanosecond time parsing, DNS-name validation for namespace and pod. Unit tests against S1-10 fixtures. | FR-ING-04 | 3 h |
+| S2-02 | `models/policy.py`, `policy/loader.py`, `policy/engine.py`: schema, validation rules V1 to V8, first-match-wins. Unit tests per rule. | FR-POL-01..04 | 4 h |
+| S2-03 | FastAPI app factory, `POST /v1/events/falco`, constant-time token check, body size middleware. | FR-ING-01..03 | 3 h |
+| S2-04 | Queue, consumer tasks, thread offload, graceful shutdown, `/healthz`, `/readyz`. | FR-ING-05..07, ADR-0004 | 3 h |
+| S2-05 | Dedup, rate limiter, per-pod locks, protected and target namespace checks. Thread-concurrency tests. | FR-SAF-01..05 | 3 h |
+| S2-06 | `k8s/gateways.py`: pod lookup and the `container.id` match check. | FR-SAF-06 | 2 h |
+| S2-07 | JSON logging, audit record schema, `/metrics` with counters and latency histograms. | FR-AUD-01, NFR-OBS-01 | 2 h |
+| S2-08 | Dry-run implementations of all five actions (log the intended change only). | FR-ACT-07 | 1 h |
+| S2-09 | Multi-stage Dockerfile (base image per ADR-0006); temporary plain manifests to run the responder in the lab. | NFR-SEC-02 | 2 h |
+| S2-10 | Point the Falcosidekick webhook at the responder with the `X-Kestrel-Token` custom header. | V-01 | 1 h |
+
+Sprint 2 total: about 24 h. This is the densest sprint per week; S2-09 and S2-10 can slip into the first days of Sprint 3.
+
+### Sprint 3: Response actions (2 weeks)
+
+Goal: live, policy-driven responses for all six scenarios, deployed with least privilege.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S3-01 | `label` action and the Kubernetes Event recorder. | FR-ACT-02, FR-AUD-02, R-07 | 2 h |
+| S3-02 | `isolate`: ensure quarantine NetworkPolicy, detach labels with UID test, label-selector evaluator, residual check, `onPartial`. | FR-ACT-03, ADR-0005 | 5 h |
+| S3-03 | `collect_evidence`: PVC, directory layout, atomic write, manifest, size and time limits, digest propagation. | FR-ACT-04, V-10, V-11 | 5 h |
+| S3-04 | `terminate` with UID precondition and evidence dependency. | FR-ACT-05 | 1 h |
+| S3-05 | `notify` to Discord: mentions disabled, escaping, length cap, 429 handling. | FR-ACT-01, NFR-SEC-05 | 2 h |
+| S3-06 | Helm chart `deploy/kestrel`: Role/RoleBinding per target namespace, responder NetworkPolicy, security context, PVC, Secrets as files, ConfigMap checksum. Replaces the S2-09 manifests. | NFR-SEC-01..03, D-04, D-08 | 4 h |
+| S3-07 | Verify responder egress to the API server under kube-router; adjust the NetworkPolicy. | R-11, V-14 | 1 h |
+| S3-08 | Run TC-ISO-01 to TC-ISO-03; record the established-connection result. | FR-ACT-08, R-01 | 2 h |
+| S3-09 | Roll the policy from dry-run to live, rule by rule; extend attack scripts to assert Kestrel Events and evidence. | G2 | 2 h |
+| S3-10 | Run TC-SAF-01 to TC-SAF-06 in the lab. | FR-SAF-* | 2 h |
+| S3-11 | `deploy/tools/evidence-reader.yaml`; walk through runbook sections 2 and 3 against real output and fix the commands. | runbook | 1 h |
+
+Sprint 3 total: about 27 h across two weeks.
+
+### Sprint 4: CI and supply chain
+
+Goal: every change is checked, the image is scanned, signed and published, and e2e proves the actions on a real API server.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S4-01 | `sast` (bandit) and `deps` (pip-audit) jobs. | NFR-SUP-01, V-13 | 2 h |
+| S4-02 | `build`, `scan` (Trivy, fail on CRITICAL), `sbom` jobs. | NFR-SUP-01 | 2 h |
+| S4-03 | kind e2e setup (Calico if kindnet does not enforce policy), fake Discord endpoint, e2e tests from testing-and-ci section 3. | NFR-QUA-03, V-09 | 6 h |
+| S4-04 | `publish` job: push by digest to GHCR, Cosign keyless sign, SBOM attestation; document `cosign verify`. | NFR-SUP-01 | 2 h |
+| S4-05 | `manifests` job: helm lint, kubeconform, Falco rule validation, shellcheck. | V-07 | 2 h |
+| S4-06 | Set the coverage threshold from the current baseline. | NFR-QUA-03 | 0.5 h |
+
+Sprint 4 total: about 14.5 h.
+
+### Sprint 5: Observability and benchmark
+
+Goal: dashboards show alerts and responses on one timeline, and MTTR is measured.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S5-01 | Install Prometheus (per D-03); scrape the responder. | D-03 | 3 h |
+| S5-02 | Install Loki; Falcosidekick Loki output; audit logs to Loki if D-05 is yes. | V-02, D-05 | 3 h |
+| S5-03 | Grafana dashboards as JSON in the repo, provisioned automatically: events by rule, actions by result, latency histograms, queue depth, dry-run flag. | NFR-OBS-02 | 4 h |
+| S5-04 | Measure memory and CPU of every component; update architecture section 7 with real values. | R-08, NFR-RES-01 | 1 h |
+| S5-05 | Benchmark runs: at least 20 per scenario, environment recorded. | G5 | 3 h |
+| S5-06 | `notebooks/mttr-benchmark.ipynb`: p50/p95 per scenario from raw audit data. | G5 | 2 h |
+
+Sprint 5 total: about 16 h.
+
+### Sprint 6: Documentation and release
+
+Goal: someone who has never seen the project can understand it in two minutes and rebuild it from the README.
+
+| ID | Task | Refs | Est. |
+|---|---|---|---|
+| S6-01 | README: problem, Mermaid diagram, quick start in five commands or fewer, MITRE table, MTTR table, security design, limitations, roadmap. | PRD section 10 | 4 h |
+| S6-02 | Record the demo GIF or video. | PRD section 10 | 2 h |
+| S6-03 | Finalize architecture, threat model and runbook against the implementation; remove closed `VERIFY` markers. | NFR-DOC-01 | 3 h |
+| S6-04 | Kestrel vs Talon table from the current Talon docs, with citations. | ADR-0001 | 1 h |
+| S6-05 | Rebuild the lab on a fresh VM following only the README; fix every gap found. | G6 | 3 h |
+| S6-06 | Career material: 3-minute demo script, three CV bullets using measured numbers, interview question list. | PRD section 10 | 2 h |
+| S6-07 | Tag `v1.0.0`; release workflow publishes chart and SBOM. | | 1 h |
+
+Sprint 6 total: about 16 h.
+
+## 4. Definition of Done
+
+A task is done when all of these hold:
+
+1. Code passes `ruff check`, `ruff format --check`, `mypy --strict` and the unit tests, locally and in CI.
+2. New behavior has tests: unit for logic, e2e or lab run for cluster behavior.
+3. Every `VERIFY` item the task relied on is closed with evidence (command output, doc link) in [risks-and-open-questions.md](risks-and-open-questions.md).
+4. Docs touched by the change are updated in the same pull request.
+5. No secrets, tokens or webhook URLs in the repo or in logs.
+6. Merged to `main` through a pull request, even when working alone, so the history shows the CI result.
+
+## 5. Ceremonies (solo version)
+
+| When | What | Output |
+|---|---|---|
+| Start of sprint (30 min) | Pick tasks that fit capacity, move the rest. | Sprint column in the board |
+| Daily (5 min) | Note what moved and what blocks. | One line in the sprint issue |
+| End of sprint (45 min) | Demo the exit criterion to yourself (record it if possible), compare estimates with actuals, update risks. | Short review note in the sprint issue; re-planned next sprint |
+
+Suggested tracking: GitHub Issues, one per task ID, labels `sprint-0` to `sprint-6`, and a GitHub Projects board. The review notes double as material for the README and interviews.
+
+## 6. Risks to the plan
+
+| Risk | Signal | Response |
+|---|---|---|
+| A scenario does not fire in Sprint 1 (R-02, R-04). | Scenario script times out with no alert. | Time-box investigation to 2 h per scenario; then write a Kestrel override rule and document it. |
+| Sprint 2 or 3 overruns. | More than 30% of estimated hours left on the sprint's last day. | Move notify formatting polish, `onPartial: terminate` and Discord aggregation to Sprint 4. Never cut evidence or safeguards. |
+| Memory pressure on the VM (R-08). | OOMKilled pods during Sprint 5. | Fall back to D-03 option B and skip Alloy (D-05). |
+| Holidays reduce capacity. | | Sprints 4 and 5 are the lightest; shift dates rather than scope. |

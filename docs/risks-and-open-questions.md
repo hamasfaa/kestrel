@@ -1,0 +1,62 @@
+# Risks, Items to Verify, Open Decisions
+
+Version 0.1. Review this list at the start of each work session. Close items by linking the evidence (command output, doc URL, commit).
+
+## 1. Risk register
+
+Likelihood and impact: L (low), M (medium), H (high).
+
+| ID | Risk | L | I | Mitigation / next step | Status |
+|---|---|---|---|---|---|
+| R-01 | Established reverse shell survives isolation on kube-router (conntrack accepts ESTABLISHED before policy chains). | H | M | TC-ISO-02 measures it. Policy for scenario 3 includes `terminate`. Document result. | Open |
+| R-02 | "Contact K8S API Server From Container" does not fire on k3s because of how the rule identifies the API server. | M | H | Run scenario 5 early. If it does not fire, add a Kestrel override or custom rule using the service IP, and document why. | Open |
+| R-03 | Some stable rules lack `k8s.ns.name` / `k8s.pod.name` in output, so the responder ignores them. | M | H | Check each rule's output; configure Falco to append k8s fields to syscall rule output (`VERIFY` key). | Open |
+| R-04 | "Read sensitive file untrusted" has exceptions that cover the app's process tree. | L | M | Run scenario 2 early; inspect macros if silent. | Open |
+| R-05 | `/tmp` mounted as `emptyDir` or read-only root FS on the target hides drift detection. | M | H | Vulnerable-app spec forbids it (attack-scenarios section 1). | Mitigated by design |
+| R-06 | Port 4444 overlap between reverse shell (common default) and mining ports. | H | L | Reverse shell uses 9001. | Mitigated by design |
+| R-07 | Quarantine label set by `label` would isolate pods meant only to be flagged. | H | H | Separate `kestrel.io/flagged` and `kestrel.io/quarantine` labels. | Mitigated by design |
+| R-08 | 8 GB VM runs out of memory with Prometheus stack + Falco + Loki. | M | M | Budget in architecture section 7; short retention; measure after first install. | Open |
+| R-09 | kind's default CNI does not enforce NetworkPolicy in the pinned version, making isolation e2e meaningless. | M | M | `VERIFY`; fall back to Calico in kind. | Open |
+| R-10 | Distroless Python base ships an older Python than the 3.12 floor. | M | M | ADR-0006 decision. | Open |
+| R-11 | Responder egress to the API server blocked or allowed unexpectedly because policy is evaluated after DNAT. | M | M | Test in lab with responder NetworkPolicy on and off. | Open |
+| R-12 | Falco rule names or priorities change between 0.45.x patch releases. | L | M | Policy matches on names; scenario tests fail loudly; pin chart version. | Mitigated by design |
+| R-13 | Discord rate limits during `make attack-all`. | M | L | Retry once, aggregate rate-limited notices. | Mitigated by design |
+| R-14 | Time sink: polishing observability before the responder works. | M | M | Order of work is the owner's call; flagged here as a scope risk. | Open |
+
+## 2. Items to verify (VERIFY)
+
+Each must be checked against the pinned version with the stated method before the related code or values are written.
+
+| # | Claim to verify | Method | Used in |
+|---|---|---|---|
+| V-01 | Falcosidekick webhook keys in the Falco chart: address, custom headers, minimum priority, mutual TLS. | `helm show values falcosecurity/falco --version <pin>` and Falcosidekick docs | architecture, responder-design |
+| V-02 | Falcosidekick Loki and Discord output keys. | Same | architecture |
+| V-03 | Falcosidekick UI dependency on Redis and its memory. | Chart values | architecture section 7 |
+| V-04 | Falco `append_output` (or equivalent) key and chart exposure. | Falco config reference, `helm show values` | attack-scenarios section 3 |
+| V-05 | Container name and rules file path inside the Falco pod. | `kubectl -n falco get ds falco -o yaml` | attack-scenarios section 2 |
+| V-06 | `outbound` macro present; `fd.sport` is the server port on outbound connect. | Installed `falco_rules.yaml`; Falco field docs | custom rule |
+| V-07 | Falco rule file validation command for 0.45.x. | `falco --help` in the Falco image | CI `manifests` job |
+| V-08 | k3s default pod/service CIDRs. | `k3s` docs for the pinned version | NetworkPolicies |
+| V-09 | kindnet NetworkPolicy enforcement in the pinned kind version. | kind release notes | e2e |
+| V-10 | Core Event field selectors (`reportingComponent`, `reason`, `involvedObject.uid`). | `kubectl get events --field-selector ...` on the cluster | evidence, runbook |
+| V-11 | `read_namespaced_pod_log` supports `limit_bytes` and `previous`; error code when no previous container. | `kubernetes` client docs / live test | evidence |
+| V-12 | Latest stable CPython and wheel availability of pydantic-core and other compiled deps. | python.org, PyPI | responder |
+| V-13 | `pip-audit` invocation against a `uv` lockfile. | pip-audit and uv docs | CI |
+| V-14 | Responder egress path to API server under kube-router. | Lab test | responder NetworkPolicy |
+
+## 3. Decisions needed from the project owner (DECISION)
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D-01 | Host OS and hypervisor for the lab VM (brief placeholder). | Windows 11 host detected in this workspace. Hyper-V, VirtualBox, VMware Workstation, or WSL2 (not recommended: Falco needs a real VM kernel with BTF). | Hyper-V or VirtualBox with Ubuntu 24.04 server. |
+| D-02 | GitHub username for repo, GHCR path and Cosign identity. | | Needed before writing CI. |
+| D-03 | Prometheus packaging. | kube-prometheus-stack (Alertmanager off) vs standalone Prometheus + Grafana. | kube-prometheus-stack, measure memory, fall back if over budget. |
+| D-04 | Responder deployment packaging. | Helm chart vs Kustomize. | Helm chart (RoleBinding per target namespace from a list). |
+| D-05 | Ship responder audit logs to Loki? | Yes via Grafana Alloy (extra memory), or no (Loki holds Falco alerts only). | Yes if memory allows: it puts alerts and responses on one Grafana timeline for the demo. |
+| D-06 | Install `netcat-traditional` in the vulnerable app? | Yes (Netcat RCE rule also exercised) / No. | Yes, documented as a deliberate weakness. |
+| D-07 | Discord: one channel for raw alerts and summaries, or two? | One / two webhooks. | Two channels: raw alerts are noisy, summaries are what an analyst acts on. |
+| D-08 | Approve RBAC additions beyond the brief: `events list`, `networkpolicies list`. | Approve / drop features. | Approve: required for related-events evidence and residual-policy detection. |
+| D-09 | Approve label scheme deviation: `kestrel.io/flagged` for `label`, `kestrel.io/quarantine` only for `isolate`. | Approve / keep brief's example. | Approve (risk R-07). |
+| D-10 | Approve isolate-before-evidence order (ADR-0002). | Brief's order / proposed order. | Proposed order; evidence still precedes `terminate`. |
+| D-11 | Evidence from inside the container (e.g. hash of `/tmp/payload`) needs `pods/exec`. | Grant exec (larger blast radius) / API-only evidence in v1. | API-only in v1; revisit with the ephemeral-container stretch goal. |
+| D-12 | Base image (ADR-0006). | Distroless Python vs Debian slim vs Chainguard/Wolfi. | See ADR-0006. |

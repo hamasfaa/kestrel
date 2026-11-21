@@ -1,0 +1,111 @@
+# Testing, Benchmarking and CI
+
+Version 0.1 (draft). Implements NFR-QUA-01..03, NFR-SUP-01..03 and the measurement side of G5.
+
+## 1. Test layers
+
+| Layer | Runs where | Kubernetes | Falco | Purpose |
+|---|---|---|---|---|
+| Unit | CI + local | Fake gateways (in-memory) | No | Logic: parsing, policy, safeguards, actions, formatting. |
+| Component | CI + local | `MagicMock` of `CoreV1Api` / `NetworkingV1Api` | No | Gateway code builds the exact API calls (patch bodies, preconditions, field selectors). |
+| E2E | CI (kind) | Real API server | No; synthetic payloads | Actions really change cluster state; dry-run really does not. |
+| Scenario | Lab VM (k3s) | Real | Real | Detection + response per scenario; produces benchmark data. |
+
+## 2. Unit and component tests
+
+Coverage is reported (`pytest --cov=kestrel --cov-report=xml`). A threshold is set after the first implementation pass; the target is that every module in `actions/`, `pipeline/` and `policy/` has branch coverage of its failure paths.
+
+Minimum cases:
+
+- **models/falco:** priority parsing (case), nanosecond time parsing, missing ns/pod, invalid DNS names, extra fields allowed.
+- **policy:** every validation rule V1..V8 with a failing example; first-match-wins; AND semantics; tags any-of; minPriority boundaries; mandatory protected namespaces cannot be removed.
+- **dedup:** same key inside window, after window, concurrent calls from threads (use `concurrent.futures` with a barrier).
+- **ratelimit:** bucket empties, refills with a fake clock.
+- **worker:** each rejection reason; per-pod lock prevents overlap (two incidents, the second waits).
+- **label:** patch body, idempotence, dry-run sends nothing.
+- **isolate:** NP created on 404, 409 treated as success, detach annotation content, JSON patch includes UID test, residual check for empty selector, `matchLabels`, each `matchExpressions` operator.
+- **evidence:** layout, manifest format matches `sha256sum -c`, truncation flags, previous-log 400 handled, atomic rename (no final dir on failure), size budget.
+- **terminate:** skipped without evidence, UID precondition present, 404 and 409 handling.
+- **notify:** mentions disabled, backtick escaping, length cap, secret not in any log record.
+- **api:** 401/413/422/503/202 paths using `httpx.AsyncClient` with `ASGITransport`.
+
+## 3. E2E on kind
+
+- Cluster: kind, pinned node image. `VERIFY` that the pinned kind version's default CNI (kindnet) enforces NetworkPolicy; if not, install Calico in the e2e setup. Without enforcement, isolation tests only check objects, not traffic.
+- Setup: build responder image, `kind load docker-image`, install the Helm chart with `targetNamespaces=[e2e-target]`, policy with `dryRun: false`, a fake Discord endpoint (small HTTP echo pod) instead of Discord.
+- Target: a Deployment of `nginx` (or similar) in `e2e-target`, plus a pod in `monitoring` for the protected-namespace test.
+- Payloads: JSON fixtures shaped like Falcosidekick output, with `container.id` filled from the live pod's `containerStatuses` at test time.
+
+| Test | Asserts |
+|---|---|
+| e2e-label | Flag label and annotations on the pod. |
+| e2e-isolate | `kestrel-quarantine` NP exists with empty ingress/egress; pod labels detached; ReplicaSet created a replacement; traffic from a client pod to the isolated pod IP fails (if CNI enforces). |
+| e2e-evidence | Files exist on the PVC (read via a reader pod), `sha256sum -c` passes, digest equals the pod annotation and the Event message. |
+| e2e-terminate | Pod gone; Event `KestrelTerminated` present; evidence directory exists with earlier mtime than the delete. |
+| e2e-dry-run | Snapshot `resourceVersion` of all pods and NPs in `e2e-target`; send each scenario payload; snapshot again; identical. No evidence files. |
+| e2e-protected | Event naming the `monitoring` pod produces no change there and an audit line with `protected_namespace`. |
+| e2e-auth | 401 without token, 413 oversize. |
+
+Test runner: `pytest` with a `kubernetes` client fixture using the kind kubeconfig, marked `@pytest.mark.e2e` and excluded from the default run.
+
+## 4. MTTR benchmark (lab VM)
+
+### Method
+
+1. Responder live (`dryRun: false`), one scenario at a time, cluster otherwise idle.
+2. Each run: attack script records `attack_start_ns`; responder audit records give `event.time`, `received`, and per-action `finished`.
+3. Repetitions: at least 20 per scenario (the first run after a pod restart is discarded as warm-up). The exact count goes in the README with the results.
+4. Collect audit lines with `kubectl -n kestrel logs deploy/kestrel-responder | jq 'select(.log_type=="audit")'` into `notebooks/data/<date>/audit.jsonl`, and the attack script logs alongside.
+5. `notebooks/mttr-benchmark.ipynb` computes p50/p95 per scenario for: detection latency, pipeline latency, time to containment, time to termination. Percentiles are computed from raw audit values, not from histogram buckets, because bucket interpolation rounds the result.
+6. Record environment with the results: VM vCPU/RAM, hypervisor, kernel, k3s version, Falco version, responder image digest.
+
+### Clock caveat
+
+All timestamps come from the same node clock (single-node lab). On multi-node clusters, Falco's event time and the responder's clock would need NTP alignment before these numbers mean anything.
+
+### README table format
+
+| Scenario | n | Detection p50 / p95 | Containment p50 / p95 | Termination p50 / p95 |
+|---|---|---|---|---|
+| 1 | `[REAL DATA]` | | n/a | n/a |
+| ... | | | | |
+
+## 5. CI pipeline (GitHub Actions)
+
+Workflow `ci.yml` on pull requests and pushes to `main`. Default `permissions: contents: read` at workflow level; jobs raise only what they need. Every `uses:` is pinned to a full commit SHA with the version in a trailing comment; Dependabot (or Renovate) keeps the SHAs current.
+
+| Job | Steps | Extra permissions |
+|---|---|---|
+| `lint` | `uv sync --frozen`, `ruff check`, `ruff format --check`, `shellcheck attacks/*.sh infra/**/*.sh` | none |
+| `typecheck` | `mypy --strict src tests` | none |
+| `test` | `pytest -m "not e2e" --cov`, upload coverage report as artifact | none |
+| `sast` | `bandit -r src -c pyproject.toml` | none |
+| `deps` | `pip-audit` against the locked requirements (`uv export --frozen --no-dev` piped to `pip-audit -r`, `VERIFY` flags) | none |
+| `manifests` | `helm lint deploy/kestrel`, render and validate with `kubeconform`; Falco rule file validation in the Falco image | none |
+| `build` | Buildx build of responder image (and lab images), load locally | none |
+| `scan` | Trivy image scan, `--severity CRITICAL --exit-code 1`; also `--severity HIGH` report-only | `security-events: write` if uploading SARIF |
+| `sbom` | Generate SBOM (CycloneDX or SPDX) for the image, upload as artifact | none |
+| `e2e` | kind cluster, install chart, `pytest -m e2e` | none |
+| `publish` (main only, after all above) | Push to `ghcr.io/<owner>/kestrel-responder` by digest, `cosign sign` keyless, `cosign attest` the SBOM | `packages: write`, `id-token: write` |
+
+Release workflow (tags `v*`): same as `publish` plus a GitHub Release with the SBOM and the Helm chart package.
+
+Verification command documented in the README:
+
+```bash
+cosign verify ghcr.io/<owner>/kestrel-responder@<digest> \
+  --certificate-identity-regexp 'https://github.com/<owner>/kestrel/.github/workflows/.+' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## 6. Local developer loop
+
+```bash
+cd responder
+uv sync
+uv run ruff check . && uv run ruff format --check .
+uv run mypy --strict src tests
+uv run pytest -m "not e2e"
+```
+
+A `Makefile` at the repo root wraps these plus `make e2e` (kind) and `make lab-up` (VM).
