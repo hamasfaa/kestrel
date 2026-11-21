@@ -1,0 +1,20 @@
+[project]
+name = "vulnerable-app"
+version = "0.1.0"
+description = "INTENTIONALLY VULNERABLE, LAB ONLY. Command injection target for the Kestrel lab."
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.0",
+    "uvicorn>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "S"]

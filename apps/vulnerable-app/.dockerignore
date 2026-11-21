@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.ruff_cache/
+k8s/
+uv.lock
+pyproject.toml
+.python-version
+README.md

@@ -10,7 +10,7 @@ Version 0.1 (draft). Implements FR-LAB-01..04 and supports G1/G2.
 
 | Property | Value | Why |
 |---|---|---|
-| Framework | Small FastAPI (or Flask) app | Same language as the responder; a realistic Python web service. |
+| Framework | Small FastAPI app (`apps/vulnerable-app`) | Same language as the responder; a realistic Python web service. |
 | Entry point | `GET /api/diagnostics?host=<value>` runs `ping -c 1 <value>` through `subprocess.run(..., shell=True)` | Classic command injection (CWE-78). `;`, `&&`, `$( )` all work. |
 | Exposure | `ClusterIP` Service only; local access through `kubectl port-forward` | Never reachable from outside the VM. |
 | Runs as | root (UID 0) | Needed so scenario 2 can actually read `/etc/shadow`. Falco's open-read rules fire on successful opens. |

@@ -17,3 +17,13 @@ updates:
     groups:
       python-minor-and-patch:
         update-types: [minor, patch]
+
+  # Lab target. Updates keep it buildable; its weaknesses are deliberate and live in code, not deps.
+  - package-ecosystem: uv
+    directory: /apps/vulnerable-app
+    schedule:
+      interval: monthly
+  - package-ecosystem: docker
+    directory: /apps/vulnerable-app
+    schedule:
+      interval: monthly
