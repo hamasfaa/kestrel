@@ -13,9 +13,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from kestrel.api import health, webhook
+from kestrel.api import health, metrics, webhook
 from kestrel.config import Settings
 from kestrel.models.incident import Incident
+from kestrel.obs.metrics import Metrics
 from kestrel.pipeline.sink import EventSink
 from kestrel.pipeline.worker import WorkerPool
 
@@ -34,7 +35,10 @@ def _log_only_handler(incident: Incident) -> None:
     )
 
 
-def create_app(settings: Settings, sink: EventSink | None = None) -> FastAPI:
+def create_app(
+    settings: Settings, sink: EventSink | None = None, metrics_registry: Metrics | None = None
+) -> FastAPI:
+    app_metrics = metrics_registry if metrics_registry is not None else Metrics()
     pool = (
         WorkerPool(
             handler=_log_only_handler,
@@ -58,6 +62,8 @@ def create_app(settings: Settings, sink: EventSink | None = None) -> FastAPI:
     app = FastAPI(title="kestrel-responder", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.settings = settings
     app.state.sink = sink if sink is not None else pool
+    app.state.metrics = app_metrics
     app.include_router(health.router)
     app.include_router(webhook.router)
+    app.include_router(metrics.router)
     return app
