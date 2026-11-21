@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,18 @@ class Settings(BaseSettings):
     # value (webhook_token) exists mainly for tests.
     webhook_token_file: Path | None = None
     webhook_token: str | None = None
+
+    # Namespaces the responder is allowed to act in (FR-SAF-04). Accepts a comma-separated string
+    # (KESTREL_TARGET_NAMESPACES="vuln-app,team-a") or a list. Must match the Helm value that
+    # renders the RoleBindings, or actions get a 403 at apply time.
+    target_namespaces: frozenset[str] = frozenset()
+
+    @field_validator("target_namespaces", mode="before")
+    @classmethod
+    def _split_namespaces(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
 
     max_body_bytes: int = Field(default=65536, ge=1)
     port: int = Field(default=8080, ge=1, le=65535)
