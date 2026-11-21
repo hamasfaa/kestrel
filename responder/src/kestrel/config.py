@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     port: int = Field(default=8080, ge=1, le=65535)
     log_level: str = "INFO"
 
+    # Worker pool (ADR-0004). Defaults sized for the lab's tens-of-events-per-minute load.
+    queue_size: int = Field(default=256, ge=1)
+    workers: int = Field(default=4, ge=1)
+    # Grace period for draining the queue on SIGTERM. Keep below the Kubernetes termination grace
+    # period (default 30s) so the drain finishes before the process is killed.
+    shutdown_grace_seconds: float = Field(default=25.0, ge=0)
+
     def resolved_webhook_token(self) -> str:
         if self.webhook_token_file is not None:
             return self.webhook_token_file.read_text(encoding="utf-8").strip()
