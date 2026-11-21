@@ -5,7 +5,13 @@
 # Secrets are NOT in this file. Create them in namespace `falco` before installing (see docs/lab-setup.md
 # section 3.1); the pods do not start without them:
 #   falcosidekick-outputs   DISCORD_WEBHOOKURL=<raw-alert channel webhook>
+#                           WEBHOOK_CUSTOMHEADERS=X-Kestrel-Token:<responder webhook token>
 #   falcosidekick-ui-auth   FALCOSIDEKICK_UI_USER=<user>:<password>
+#
+# Why the token lives in the Secret, not here (V-01): the chart renders webhook config into its own
+# `falco-falcosidekick` secret, then lists `existingSecret` AFTER it in envFrom. Kubernetes lets the
+# later envFrom win, so WEBHOOK_CUSTOMHEADERS from falcosidekick-outputs overrides the chart's empty
+# value. Address, method and priority below are not secret and stay in this file.
 
 driver:
   kind: modern_ebpf
@@ -44,7 +50,14 @@ falcosidekick:
     discord:
       # Raw alerts channel. Kestrel's response summaries go to a separate channel (D-07).
       minimumpriority: notice
-    # Responder webhook is wired in S2-10 (address + X-Kestrel-Token header via the Secret).
+    # Forward events to the Kestrel responder (S2-10, V-01). The X-Kestrel-Token header is supplied
+    # by the falcosidekick-outputs Secret (WEBHOOK_CUSTOMHEADERS), not here.
+    webhook:
+      # Non-empty address enables the webhook output. Cross-namespace Service DNS: responder in `kestrel`.
+      address: http://kestrel-responder.kestrel.svc.cluster.local:8080/v1/events/falco
+      method: POST
+      # All six lab scenarios fire at notice or above; debug/informational are dropped as noise.
+      minimumpriority: notice
 
   webui:
     enabled: true

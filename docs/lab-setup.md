@@ -34,11 +34,22 @@ Two Secrets in namespace `falco`. Their values never go into the repo. The comma
 ```powershell
 kubectl create namespace falco --dry-run=client -o yaml | kubectl apply -f -
 
-# Discord webhook for the RAW alert channel (Kestrel summaries use a different channel, D-07)
+# Shared webhook token: Falcosidekick sends it to the responder, the responder checks it (S2-10).
+# The SAME value must be in the responder's own Secret (see infra/responder/README.md).
+$tb = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($tb)
+$token = [Convert]::ToHexString($tb).ToLower()
+Write-Host "Responder webhook token: $token   (store it; reuse for kestrel-webhook-token)"
+
+# Discord webhook for the RAW alert channel (Kestrel summaries use a different channel, D-07),
+# plus the X-Kestrel-Token header Falcosidekick adds to the responder webhook (WEBHOOK_CUSTOMHEADERS,
+# which overrides the chart's empty value because existingSecret is last in envFrom; V-01).
 $sec = Read-Host "Discord webhook URL (raw alerts)" -AsSecureString
 $url = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
-kubectl -n falco create secret generic falcosidekick-outputs --from-literal=DISCORD_WEBHOOKURL=$url
-Remove-Variable url, sec
+kubectl -n falco create secret generic falcosidekick-outputs `
+  --from-literal=DISCORD_WEBHOOKURL=$url `
+  --from-literal=WEBHOOK_CUSTOMHEADERS="X-Kestrel-Token:$token"
+Remove-Variable url, sec, tb
 
 # Falcosidekick UI login (replaces the chart default admin:admin) with a random password
 $bytes = New-Object byte[] 18
