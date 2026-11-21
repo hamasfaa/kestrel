@@ -44,7 +44,7 @@ Observed on the lab (Falco 0.45.2) on 2026-11-21. "Falco tag" is the MITRE tag F
 | Drop and execute new binary in container | Critical | TA0003 | 4 |
 | Contact K8S API Server From Container | Notice | T1565 | 5 |
 | Search Private Keys or Passwords | not triggered (scenario 2 reads `/etc/shadow` only) | n/a | 2 (alt) |
-| Kestrel Outbound Connection to Mining Pool Port | Critical (custom, S1-08) | T1496 | 6 |
+| Kestrel Outbound Connection to Mining Pool Port | Critical (custom, confirmed PASS 2026-11-21) | T1496 | 6 |
 
 All five triggered rules carry `k8s.ns.name`, `k8s.pod.name` and `container.id` in `output_fields`, confirming R-03 is mitigated.
 

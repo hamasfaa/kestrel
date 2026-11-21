@@ -1,0 +1,39 @@
+{
+  "hostname": "hpvictus15",
+  "output": "10:39:14.745202038: Notice Unexpected connection to K8s API Server from container | connection=10.42.0.32:36452->10.43.0.1:443 lport=36452 rport=443 fd_type=ipv4 fd_proto=tcp evt_type=connect user=root user_uid=0 user_loginuid=-1 process=curl proc_exepath=/usr/bin/curl parent=sh command=curl -sk -H Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6InMwWTZGRF9na1VFWExsazlhTi1YQUdxT0ptT2lJZWhtQ0lVLUhhTFU4elUifQ.eyJhdWQiOlsiaHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3ZjLmNsdXN0ZXIubG9jYWwiLCJrM3MiXSwiZXhwIjoxODI2NzkyMTk1LCJpYXQiOjE3OTUyNTYxOTUsImlzcyI6Imh0dHBzOi8va3ViZXJuZXRlcy5kZWZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsIiwianRpIjoiMTIyYjVhYzEtNTFjYy00OTE1LWJmYzAtMWZkM2Q2ZDY4MGQwIiwia3ViZXJuZXRlcy5pbyI6eyJuYW1lc3BhY2UiOiJ2dWxuLWFwcCIsIm5vZGUiOnsibmFtZSI6ImhwdmljdHVzMTUiLCJ1aWQiOiI0ZjIyNjYyOS04ZjljLTRmN2MtYTJmMS01NTc0ODEzZTUxYTYifSwicG9kIjp7Im5hbWUiOiJ2dWxuZXJhYmxlLWFwcC01Njg2ODc2YjlmLXM2bHRtIiwidWlkIjoiOTcxODdmZGYtODMzMS00YmRiLWE5NjQtOTVmOTljZWEyNTg2In0sInNlcnZpY2VhY2NvdW50Ijp7Im5hbWUiOiJ2dWxuZXJhYmxlLWFwcCIsInVpZCI6IjU4YjE3ZGMwLWJlZDItNDUyMC1iZDRiLWE5NzlkYmQ5NGY2NCJ9LCJ3YXJuYWZ0ZXIiOjE3OTUyNTk4MDJ9LCJuYmYiOjE3OTUyNTYxOTUsInN1YiI6InN5c3RlbTpzZXJ2aWNlYWNjb3VudDp2dWxuLWFwcDp2dWxuZXJhYmxlLWFwcCJ9.HzmK-kjHfRMO-MnRFEyQue4wsPEmyCoW3fiOkeT3QfpCb4GGsk0aNUmKueOvqrLVWvru1RkrLDyFDctnVYMoy3urtQVUDnxHODHQZFIFl4lsBU_5swbWtL-P4ov-in8uKweBkZqM19WLjszNNali30vXxP9H1JoGU4EEURWzYBIgHi25wPZ1AS2U-XB_Ppt6BA8BhNgPTaSSANoJinEi-GG91-WHQhITCoVz1__iXIsS8qeh-zb7s2punBN_23BqTF2rvQ5IaYvsi9M7MTXpbKU7lU6wcAPRWFGUNIc1hegwPW2LERrY88NUaA2e9SInupCa4DZDrhRT6RS-bXV21A https://kubernetes.default.svc/api/v1/namespaces/vuln-app/pods terminal=0 container_id=7aab4278ede4 container_name=app container_image_repository=docker.io/kestrel/vulnerable-app container_image_tag=0.1.0 k8s_pod_name=vulnerable-app-5686876b9f-s6ltm k8s_ns_name=vuln-app",
+  "output_fields": {
+    "container.id": "7aab4278ede4",
+    "container.image.repository": "docker.io/kestrel/vulnerable-app",
+    "container.image.tag": "0.1.0",
+    "container.name": "app",
+    "evt.time": 1795257554745202038,
+    "evt.type": "connect",
+    "fd.l4proto": "tcp",
+    "fd.lport": 36452,
+    "fd.name": "10.42.0.32:36452->10.43.0.1:443",
+    "fd.rport": 443,
+    "fd.type": "ipv4",
+    "k8s.ns.name": "vuln-app",
+    "k8s.pod.name": "vulnerable-app-5686876b9f-s6ltm",
+    "proc.cmdline": "curl -sk -H Authorization: Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6InMwWTZGRF9na1VFWExsazlhTi1YQUdxT0ptT2lJZWhtQ0lVLUhhTFU4elUifQ.eyJhdWQiOlsiaHR0cHM6Ly9rdWJlcm5ldGVzLmRlZmF1bHQuc3ZjLmNsdXN0ZXIubG9jYWwiLCJrM3MiXSwiZXhwIjoxODI2NzkyMTk1LCJpYXQiOjE3OTUyNTYxOTUsImlzcyI6Imh0dHBzOi8va3ViZXJuZXRlcy5kZWZhdWx0LnN2Yy5jbHVzdGVyLmxvY2FsIiwianRpIjoiMTIyYjVhYzEtNTFjYy00OTE1LWJmYzAtMWZkM2Q2ZDY4MGQwIiwia3ViZXJuZXRlcy5pbyI6eyJuYW1lc3BhY2UiOiJ2dWxuLWFwcCIsIm5vZGUiOnsibmFtZSI6ImhwdmljdHVzMTUiLCJ1aWQiOiI0ZjIyNjYyOS04ZjljLTRmN2MtYTJmMS01NTc0ODEzZTUxYTYifSwicG9kIjp7Im5hbWUiOiJ2dWxuZXJhYmxlLWFwcC01Njg2ODc2YjlmLXM2bHRtIiwidWlkIjoiOTcxODdmZGYtODMzMS00YmRiLWE5NjQtOTVmOTljZWEyNTg2In0sInNlcnZpY2VhY2NvdW50Ijp7Im5hbWUiOiJ2dWxuZXJhYmxlLWFwcCIsInVpZCI6IjU4YjE3ZGMwLWJlZDItNDUyMC1iZDRiLWE5NzlkYmQ5NGY2NCJ9LCJ3YXJuYWZ0ZXIiOjE3OTUyNTk4MDJ9LCJuYmYiOjE3OTUyNTYxOTUsInN1YiI6InN5c3RlbTpzZXJ2aWNlYWNjb3VudDp2dWxuLWFwcDp2dWxuZXJhYmxlLWFwcCJ9.HzmK-kjHfRMO-MnRFEyQue4wsPEmyCoW3fiOkeT3QfpCb4GGsk0aNUmKueOvqrLVWvru1RkrLDyFDctnVYMoy3urtQVUDnxHODHQZFIFl4lsBU_5swbWtL-P4ov-in8uKweBkZqM19WLjszNNali30vXxP9H1JoGU4EEURWzYBIgHi25wPZ1AS2U-XB_Ppt6BA8BhNgPTaSSANoJinEi-GG91-WHQhITCoVz1__iXIsS8qeh-zb7s2punBN_23BqTF2rvQ5IaYvsi9M7MTXpbKU7lU6wcAPRWFGUNIc1hegwPW2LERrY88NUaA2e9SInupCa4DZDrhRT6RS-bXV21A https://kubernetes.default.svc/api/v1/namespaces/vuln-app/pods",
+    "proc.exepath": "/usr/bin/curl",
+    "proc.name": "curl",
+    "proc.pname": "sh",
+    "proc.tty": 0,
+    "user.loginuid": -1,
+    "user.name": "root",
+    "user.uid": 0
+  },
+  "priority": "Notice",
+  "rule": "Contact K8S API Server From Container",
+  "source": "syscall",
+  "tags": [
+    "T1565",
+    "container",
+    "k8s",
+    "maturity_stable",
+    "mitre_discovery",
+    "network"
+  ],
+  "time": "2026-11-21T10:39:14.745202038Z"
+}
