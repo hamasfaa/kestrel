@@ -9,9 +9,9 @@ Likelihood and impact: L (low), M (medium), H (high).
 | ID | Risk | L | I | Mitigation / next step | Status |
 |---|---|---|---|---|---|
 | R-01 | Established reverse shell survives isolation on kube-router (conntrack accepts ESTABLISHED before policy chains). | H | M | TC-ISO-02 measures it. Policy for scenario 3 includes `terminate`. Document result. | Open |
-| R-02 | "Contact K8S API Server From Container" does not fire on k3s because of how the rule identifies the API server. | M | H | Run scenario 5 early. If it does not fire, add a Kestrel override or custom rule using the service IP, and document why. | Open |
-| R-03 | Some stable rules lack `k8s.ns.name` / `k8s.pod.name` in output, so the responder ignores them. | L | H | Falco 0.45 chart default `append_output: [suggested_output: true]` appends container/k8s fields to every rule (seen in spike 0001). Verified 2026-11-21: alert JSON `output_fields` carries `k8s.ns.name`, `k8s.pod.name`, `container.id` (rule *Read sensitive file untrusted*); `time` has nanosecond precision. Remaining rules checked in S1-06. | Mitigated |
-| R-04 | "Read sensitive file untrusted" has exceptions that cover the app's process tree. | L | M | Run scenario 2 early; inspect macros if silent. | Open |
+| R-02 | "Contact K8S API Server From Container" does not fire on k3s. | M | H | **Closed 2026-11-21: scenario 5 fires on k3s (priority Notice, k8s fields present).** | Closed |
+| R-03 | Some stable rules lack `k8s.ns.name` / `k8s.pod.name` in output, so the responder ignores them. | L | H | Falco 0.45 chart default `append_output: [suggested_output: true]` appends container/k8s fields to every rule (seen in spike 0001). Verified 2026-11-21: all five triggered rules (scenarios 1-5) carry `k8s.ns.name`, `k8s.pod.name`, `container.id` in `output_fields`; `time` has nanosecond precision. | Closed |
+| R-04 | "Read sensitive file untrusted" has exceptions that cover the app process tree. | L | M | **Closed 2026-11-21: scenario 2 fires (priority Warning).** | Closed |
 | R-05 | `/tmp` mounted as `emptyDir` or read-only root FS on the target hides drift detection. | M | H | Vulnerable-app spec forbids it (attack-scenarios section 1). | Mitigated by design |
 | R-06 | Port 4444 overlap between reverse shell (common default) and mining ports. | H | L | Reverse shell uses 9001. | Mitigated by design |
 | R-07 | Quarantine label set by `label` would isolate pods meant only to be flagged. | H | H | Separate `kestrel.io/flagged` and `kestrel.io/quarantine` labels. | Mitigated by design |
