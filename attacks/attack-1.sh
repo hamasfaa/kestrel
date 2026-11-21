@@ -7,19 +7,30 @@
 # (proc.tty != 0), and the shell spawned directly by the container runtime (container_entrypoint,
 # e.g. parent = containerd-shim). So the shell must be run with `kubectl exec -it`, not nested under
 # a tool like `script` (which would make the parent `script`, failing container_entrypoint).
-# On Windows/Git Bash a PTY is provided by winpty.
+#
+# A real TTY is needed on the client. In an interactive terminal `kubectl exec -it` provides it
+# directly (via winpty on Git Bash). When driven non-interactively the PTY allocation can be racy,
+# so the exec is retried until Falco reports the rule.
 set -euo pipefail
 cd "$(dirname "$0")" && . ./lib.sh
 
+RULE="Terminal shell in container"
+
 attack() {
   local pod; pod=$(target_pod)
-  log "opening a shell with a terminal in ${pod}"
   local tty_wrapper=""
-  if command -v winpty >/dev/null 2>&1; then
-    tty_wrapper="winpty"
-  fi
-  ${tty_wrapper} "${KUBECTL}" -n "${TARGET_NS}" exec -it "${pod}" -- bash -c 'id; hostname' \
-    2>/dev/null || true
+  command -v winpty >/dev/null 2>&1 && tty_wrapper="winpty"
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    log "exec -it shell (attempt ${attempt})"
+    # Output is left attached to the terminal on purpose: redirecting it can break the winpty PTY.
+    ${tty_wrapper} "${KUBECTL}" -n "${TARGET_NS}" exec -it "${pod}" -- bash -c 'id; hostname; sleep 1' || true
+    if "${KUBECTL}" -n "${FALCO_NS}" logs ds/falco -c falco --since=25s 2>/dev/null \
+        | grep -F "\"rule\":\"${RULE}\"" | grep -qF "\"k8s.ns.name\":\"${TARGET_NS}\""; then
+      return 0
+    fi
+    sleep 2
+  done
 }
 
-run_scenario 1 "Interactive shell in container" "Terminal shell in container" attack
+run_scenario 1 "Interactive shell in container" "${RULE}" attack

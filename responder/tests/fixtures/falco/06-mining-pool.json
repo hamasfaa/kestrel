@@ -1,0 +1,28 @@
+{
+  "hostname": "hpvictus15",
+  "output": "10:39:50.269013051: Critical Outbound connection to mining pool port (connection=10.42.0.32:32790->10.43.29.75:3333 dest_port=3333 proc.cmdline=python3 -c import socket,time; s=socket.create_connection((\"attacker.attacker.svc\",3333),timeout=5); time.sleep(10); s.close() user.name=root container.id=7aab4278ede4 k8s.ns.name=vuln-app k8s.pod.name=vulnerable-app-5686876b9f-s6ltm) container_id=7aab4278ede4 container_name=app container_image_repository=docker.io/kestrel/vulnerable-app container_image_tag=0.1.0 k8s_pod_name=vulnerable-app-5686876b9f-s6ltm k8s_ns_name=vuln-app",
+  "output_fields": {
+    "container.id": "7aab4278ede4",
+    "container.image.repository": "docker.io/kestrel/vulnerable-app",
+    "container.image.tag": "0.1.0",
+    "container.name": "app",
+    "evt.time": 1795257590269013051,
+    "fd.name": "10.42.0.32:32790->10.43.29.75:3333",
+    "fd.sport": 3333,
+    "k8s.ns.name": "vuln-app",
+    "k8s.pod.name": "vulnerable-app-5686876b9f-s6ltm",
+    "proc.cmdline": "python3 -c import socket,time; s=socket.create_connection((\"attacker.attacker.svc\",3333),timeout=5); time.sleep(10); s.close()",
+    "user.name": "root"
+  },
+  "priority": "Critical",
+  "rule": "Kestrel Outbound Connection to Mining Pool Port",
+  "source": "syscall",
+  "tags": [
+    "T1496",
+    "container",
+    "kestrel",
+    "mitre_impact",
+    "network"
+  ],
+  "time": "2026-11-21T10:39:50.269013051Z"
+}

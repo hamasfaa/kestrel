@@ -1,0 +1,34 @@
+{
+  "hostname": "hpvictus15",
+  "output": "10:44:00.570201874: Notice A shell was spawned in a container with an attached terminal | evt_type=execve user=root user_uid=0 user_loginuid=-1 process=bash proc_exepath=/usr/bin/bash parent=runc command=bash -c id; hostname; sleep 1 terminal=34816 exe_flags=EXE_WRITABLE|EXE_LOWER_LAYER container_id=7aab4278ede4 container_name=app container_image_repository=docker.io/kestrel/vulnerable-app container_image_tag=0.1.0 k8s_pod_name=vulnerable-app-5686876b9f-s6ltm k8s_ns_name=vuln-app",
+  "output_fields": {
+    "container.id": "7aab4278ede4",
+    "container.image.repository": "docker.io/kestrel/vulnerable-app",
+    "container.image.tag": "0.1.0",
+    "container.name": "app",
+    "evt.arg.flags": "EXE_WRITABLE|EXE_LOWER_LAYER",
+    "evt.time": 1795257840570201874,
+    "evt.type": "execve",
+    "k8s.ns.name": "vuln-app",
+    "k8s.pod.name": "vulnerable-app-5686876b9f-s6ltm",
+    "proc.cmdline": "bash -c id; hostname; sleep 1",
+    "proc.exepath": "/usr/bin/bash",
+    "proc.name": "bash",
+    "proc.pname": "runc",
+    "proc.tty": 34816,
+    "user.loginuid": -1,
+    "user.name": "root",
+    "user.uid": 0
+  },
+  "priority": "Notice",
+  "rule": "Terminal shell in container",
+  "source": "syscall",
+  "tags": [
+    "T1059",
+    "container",
+    "maturity_stable",
+    "mitre_execution",
+    "shell"
+  ],
+  "time": "2026-11-21T10:44:00.570201874Z"
+}

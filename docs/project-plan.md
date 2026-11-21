@@ -74,9 +74,9 @@ Goal: every scenario produces the expected Falco alert, with namespace, pod and 
 | S1-05 | `attacks/` scripts and Makefile (`attack-1` to `attack-6`, `attack-all`), `inject` helper, `attack_start_ns` logging. At this stage the scripts check for the Falco alert only. **Done 2026-11-21: scenarios 1-5 PASS in the lab (6 pending S1-08). attack-1 fixed to use winpty + `kubectl exec -it` after S1-09 finding.** | FR-LAB-02 | 3 h |
 | S1-06 | Run scenarios 1 to 6; copy installed rule priorities into attack-scenarios section 2. **Done 2026-11-21: priorities recorded (shell Notice, sensitive-file Warning, reverse-shell Notice, drift Critical, api-recon Notice).** | V-05 | 1 h |
 | S1-07 | Check every rule output for k8s fields; configure append output if any are missing. **Done 2026-11-21: all five triggered rules carry the k8s fields; no extra config needed (R-03 closed).** | R-03, V-04 | 2 h |
-| S1-08 | Write and validate the custom mining rule `kestrel_rules.yaml`. **Done 2026-11-21: written, validated with `falco --validate` 0.45.2, wired via chart customRules (--set-file). Scenario 6 run after upgrade.** | FR-LAB-03, V-06, V-07 | 2 h |
+| S1-08 | Write and validate the custom mining rule `kestrel_rules.yaml`. **Done 2026-11-21: written, validated with `falco --validate` 0.45.2, wired via chart customRules (--set-file). Scenario 6 confirmed PASS on the lab 2026-11-21 (priority Critical).** | FR-LAB-03, V-06, V-07 | 2 h |
 | S1-09 | Investigate scenarios that do not fire. **Done 2026-11-21: R-02 and R-04 fire fine; the real gap was scenario 1 (container_entrypoint needs `kubectl exec -it`, not `script`), fixed in attack-1.sh.** | R-02, R-04 | 2 h |
-| S1-10 | Save one real Falcosidekick payload per scenario as `responder/tests/fixtures/falco/*.json`. | FR-ING-04 | 1 h |
+| S1-10 | Save one real Falco alert per scenario as `responder/tests/fixtures/falco/*.json`. **Done 2026-11-21: six fixtures captured with k8s fields and nanosecond time; README notes Falcosidekick adds `uuid`.** | FR-ING-04 | 1 h |
 
 Sprint 1 total: about 20 h. If time runs short, S1-02 can move to Sprint 3.
 

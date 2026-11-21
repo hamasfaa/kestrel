@@ -1,0 +1,43 @@
+{
+  "hostname": "hpvictus15",
+  "output": "10:39:13.923441220: Critical Executing binary not part of base image | proc_exe=/tmp/payload proc_sname= gparent=<NA> proc_exe_ino_ctime=1795257553906367788 proc_exe_ino_mtime=1795257553902367565 proc_exe_ino_ctime_duration_proc_start=17001702 proc_cwd= container_start_ts=1795253290893301118 evt_type=execve user=root user_uid=0 user_loginuid=-1 process=payload proc_exepath=/tmp/payload parent=sh command=payload --help terminal=0 exe_flags=EXE_WRITABLE|EXE_UPPER_LAYER container_id=7aab4278ede4 container_name=app container_image_repository=docker.io/kestrel/vulnerable-app container_image_tag=0.1.0 k8s_pod_name=vulnerable-app-5686876b9f-s6ltm k8s_ns_name=vuln-app",
+  "output_fields": {
+    "container.id": "7aab4278ede4",
+    "container.image.repository": "docker.io/kestrel/vulnerable-app",
+    "container.image.tag": "0.1.0",
+    "container.name": "app",
+    "container.start_ts": 1795253290893301118,
+    "evt.arg.flags": "EXE_WRITABLE|EXE_UPPER_LAYER",
+    "evt.time": 1795257553923441220,
+    "evt.type": "execve",
+    "k8s.ns.name": "vuln-app",
+    "k8s.pod.name": "vulnerable-app-5686876b9f-s6ltm",
+    "proc.aname[2]": "<NA>",
+    "proc.cmdline": "payload --help",
+    "proc.cwd": "",
+    "proc.exe": "/tmp/payload",
+    "proc.exe_ino.ctime": 1795257553906367788,
+    "proc.exe_ino.ctime_duration_proc_start": 17001702,
+    "proc.exe_ino.mtime": 1795257553902367565,
+    "proc.exepath": "/tmp/payload",
+    "proc.name": "payload",
+    "proc.pname": "sh",
+    "proc.sname": "",
+    "proc.tty": 0,
+    "user.loginuid": -1,
+    "user.name": "root",
+    "user.uid": 0
+  },
+  "priority": "Critical",
+  "rule": "Drop and execute new binary in container",
+  "source": "syscall",
+  "tags": [
+    "PCI_DSS_11.5.1",
+    "TA0003",
+    "container",
+    "maturity_stable",
+    "mitre_persistence",
+    "process"
+  ],
+  "time": "2026-11-21T10:39:13.923441220Z"
+}
