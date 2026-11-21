@@ -40,8 +40,8 @@ Each must be checked against the pinned version with the stated method before th
 | V-03 | Falcosidekick UI dependency on Redis and its memory. **Closed (S1-01):** `webui.redis.enabled: true` by default with a 1Gi PVC; limits set in `infra/falco/values.yaml`; real usage measured after install. | Chart values | architecture section 7 |
 | V-04 | Falco `append_output` (or equivalent) key and chart exposure. **Closed (S1-01):** `falco.append_output`, default `- suggested_output: true`. | Falco config reference, `helm show values` | attack-scenarios section 3 |
 | V-05 | Container name and rules file path inside the Falco pod. Container name `falco` confirmed (`logs -c falco` works, spike 0001); rules path still open. | `kubectl -n falco get ds falco -o yaml` | attack-scenarios section 2 |
-| V-06 | `outbound` macro present; `fd.sport` is the server port on outbound connect. | Installed `falco_rules.yaml`; Falco field docs | custom rule |
-| V-07 | Falco rule file validation command for 0.45.x. | `falco --help` in the Falco image | CI `manifests` job |
+| V-06 | `fd.sport` is the server port on outbound connect. **Closed 2026-11-21: confirmed via upstream minerpool macros and rule validation. The `outbound` macro is deliberately NOT used (it excludes RFC 1918).** | custom rule |
+| V-07 | Falco rule file validation command for 0.45.x. **Closed 2026-11-21: `falco --validate <base> --validate <file>` via the `falcosecurity/falco:0.45.2` image. To add to CI in S4.** | CI `manifests` job |
 | V-08 | k3s default pod/service CIDRs. **Closed 2026-11-21:** cluster `10.42.0.0/16` (node slice `10.42.0.0/24`), service `10.43.0.0/16`, API service IP `10.43.0.1`; matches docs.k3s.io/cli/server defaults. | `k3s` docs for the pinned version | NetworkPolicies |
 | V-09 | kindnet NetworkPolicy enforcement in the pinned kind version. | kind release notes | e2e |
 | V-10 | Core Event field selectors (`reportingComponent`, `reason`, `involvedObject.uid`). | `kubectl get events --field-selector ...` on the cluster | evidence, runbook |

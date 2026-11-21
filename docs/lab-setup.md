@@ -56,9 +56,18 @@ Without a Discord URL yet, create `falcosidekick-outputs` with an empty value (`
 ```powershell
 helm repo add falcosecurity https://falcosecurity.github.io/charts
 helm repo update falcosecurity
-helm upgrade --install falco falcosecurity/falco -n falco --version 9.2.2 -f infra/falco/values.yaml
+helm upgrade --install falco falcosecurity/falco -n falco --version 9.2.2 `
+  -f infra/falco/values.yaml `
+  --set-file "customRules.kestrel_rules\.yaml=infra/falco/rules/kestrel_rules.yaml"
 kubectl -n falco rollout status ds/falco --timeout=5m
 kubectl -n falco get pods
+```
+
+`--set-file` loads the custom mining-pool rule (`infra/falco/rules/kestrel_rules.yaml`, S1-08) into the chart's `customRules`, which mounts it into `/etc/falco/rules.d`. Validate the rule before upgrading:
+
+```powershell
+docker run --rm -v "${PWD}\infra\falco\rules:/r:ro" docker.io/falcosecurity/falco:0.45.2 `
+  falco --validate /etc/falco/falco_rules.yaml --validate /r/kestrel_rules.yaml
 ```
 
 ### 3.3 Check

@@ -1,0 +1,29 @@
+# Custom Falco rules for the Kestrel lab.
+# Loaded into Falco via the chart's customRules (see docs/lab-setup.md section 3.2).
+#
+# Why a custom rule instead of the upstream "Detect outbound connections to common miner pool
+# ports" (maturity_sandbox, disabled by default): that rule requires the destination to be a known
+# miner DOMAIN and uses the `outbound` macro, which excludes RFC 1918 addresses. The lab's fake pool
+# is an in-cluster Service (10.43.0.0/16, RFC 1918) with no public domain, so the upstream rule
+# would never match. This rule keys on the destination port alone, scoped to containers.
+
+- list: kestrel_miner_pool_ports
+  items: [3333, 4444]
+
+- rule: Kestrel Outbound Connection to Mining Pool Port
+  desc: >
+    A container opened an outbound TCP connection to a port commonly used by cryptocurrency mining
+    pools. Kestrel custom rule for lab scenario 6 (MITRE T1496, Resource Hijacking). fd.sport is the
+    destination (server) port on an outbound connect.
+  condition: >
+    evt.type = connect
+    and container
+    and fd.l4proto = tcp
+    and fd.sport in (kestrel_miner_pool_ports)
+    and (evt.rawres >= 0 or evt.res = EINPROGRESS)
+  output: >
+    Outbound connection to mining pool port
+    (connection=%fd.name dest_port=%fd.sport proc.cmdline=%proc.cmdline user.name=%user.name
+    container.id=%container.id k8s.ns.name=%k8s.ns.name k8s.pod.name=%k8s.pod.name)
+  priority: CRITICAL
+  tags: [kestrel, container, network, mitre_impact, T1496]
