@@ -129,28 +129,9 @@ Common helper: `inject '<cmd>'` sends `curl -s "http://vulnerable-app.vuln-app.s
 - **Expected detection:** custom rule below.
 - **Expected response:** label, isolate (cuts egress for new connections), evidence, terminate, notify.
 
-Custom rule draft for `infra/falco/rules/kestrel_rules.yaml`. **Draft, must be validated** with Falco's rule validation (`falco -V <file>` or the chart's equivalent) and by scenario 6 itself:
+The rule lives in [../infra/falco/rules/kestrel_rules.yaml](../infra/falco/rules/kestrel_rules.yaml) and is loaded via the chart's `customRules` (lab-setup section 3.2). It was validated with the Falco 0.45.2 binary (`falco --validate`) on 2026-11-21.
 
-```yaml
-- list: kestrel_miner_pool_ports
-  items: [3333, 4444]
-
-- rule: Kestrel Outbound Connection to Mining Pool Port
-  desc: >
-    A container opened an outbound connection to a port commonly used by
-    cryptocurrency mining pools. Kestrel custom rule for lab scenario 6.
-  condition: >
-    outbound and container
-    and fd.sport in (kestrel_miner_pool_ports)
-  output: >
-    Outbound connection to mining pool port
-    (connection=%fd.name proc.cmdline=%proc.cmdline user.name=%user.name
-    container.id=%container.id k8s.ns.name=%k8s.ns.name k8s.pod.name=%k8s.pod.name)
-  priority: CRITICAL
-  tags: [kestrel, container, network, mitre_impact, T1496]
-```
-
-Notes to verify: the `outbound` macro exists in the installed stable rules file; `fd.sport` is the server port for an outbound connection (this is how the upstream sandbox miner rule is written); the custom file is loaded after `falco_rules.yaml` so the macro resolves.
+Design note: it does **not** use the upstream `outbound` macro. That macro, and the upstream sandbox miner rule, exclude RFC 1918 addresses and require a known miner domain. The lab's fake pool is an in-cluster Service (`10.43.0.0/16`, RFC 1918) with no domain, so those would never match. The rule keys on the destination port (`fd.sport`) alone, scoped to containers over TCP. An earlier draft used `evt.dir = <`; Falco flags that as deprecated (enter events were dropped), so it was removed.
 
 ## 6. Additional test cases
 
