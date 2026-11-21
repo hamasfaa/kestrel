@@ -33,16 +33,20 @@ kubectl -n falco exec ds/falco -c falco -- \
 
 (`VERIFY` the container name and rules file path in the 0.45.x chart.) Copy the output into the table below and into the README MITRE table.
 
-| Rule | Priority (installed) | Falco version |
-|---|---|---|
-| Terminal shell in container | Notice (observed in spike 0001) | 0.45.2 |
-| Read sensitive file untrusted | Warning (observed 2026-11-21; Falco tags it `T1555`, `mitre_credential_access`) | 0.45.2 |
-| Redirect STDOUT/STDIN to Network Connection in Container | `[REAL DATA]` | |
-| Netcat Remote Code Execution in Container | `[REAL DATA]` | |
-| Drop and execute new binary in container | `[REAL DATA]` | |
-| Contact K8S API Server From Container | `[REAL DATA]` | |
-| Search Private Keys or Passwords | `[REAL DATA]` | |
-| Kestrel Outbound Connection to Mining Pool Port | CRITICAL (we define it) | n/a |
+Observed on the lab (Falco 0.45.2) on 2026-11-21. "Falco tag" is the MITRE tag Falco ships on the rule, which sometimes differs from the scenario's technique in section 4; both are kept.
+
+| Rule | Priority (installed) | Falco tag | Scenario |
+|---|---|---|---|
+| Terminal shell in container | Notice | T1059 | 1 |
+| Read sensitive file untrusted | Warning | T1555 | 2 |
+| Redirect STDOUT/STDIN to Network Connection in Container | Notice | T1059 | 3 |
+| Netcat Remote Code Execution in Container | not triggered (scenario 3 uses `/dev/tcp`, not `nc -e`) | n/a | 3 (variant) |
+| Drop and execute new binary in container | Critical | TA0003 | 4 |
+| Contact K8S API Server From Container | Notice | T1565 | 5 |
+| Search Private Keys or Passwords | not triggered (scenario 2 reads `/etc/shadow` only) | n/a | 2 (alt) |
+| Kestrel Outbound Connection to Mining Pool Port | Critical (custom, S1-08) | T1496 | 6 |
+
+All five triggered rules carry `k8s.ns.name`, `k8s.pod.name` and `container.id` in `output_fields`, confirming R-03 is mitigated.
 
 ## 3. Kubernetes context in Falco output
 
@@ -79,8 +83,8 @@ Common helper: `inject '<cmd>'` sends `curl -s "http://vulnerable-app.vuln-app.s
 ### Scenario 1: Interactive shell (T1609)
 
 - **Story:** someone with cluster access opens a shell in the app container. Could be an admin, could be stolen credentials.
-- **Steps:** `kubectl -n vuln-app exec -it deploy/vulnerable-app -- /bin/bash -c 'id; sleep 5'` run with a pseudo-terminal (the script uses `script -qc` to allocate a TTY non-interactively).
-- **Why it fires:** the rule requires a shell with a TTY. Command injection (no TTY) does not trigger it.
+- **Steps:** `kubectl -n vuln-app exec -it <pod> -- bash -c 'id; hostname'`, wrapped in `winpty` on Git Bash to provide a PTY.
+- **Why it fires:** the rule needs a shell, a TTY (`proc.tty != 0`), AND the shell spawned directly by the container runtime (`container_entrypoint`, parent `containerd-shim`). Confirmed on the lab 2026-11-21. Command injection (no TTY) does not trigger it, and nesting the shell under `script` fails `container_entrypoint` because the parent becomes `script` (investigated in S1-09; this is why the script uses `kubectl exec -it`, not `script -qc`).
 - **Expected response:** labels `kestrel.io/flagged=true`, annotations set; Discord summary. No quarantine label, no NetworkPolicy change, pod keeps running.
 - **Pass:** pod Ready and unchanged except label/annotations; no `KestrelIsolated` Event.
 - **Note:** this is the only scenario run from outside a pod (kubectl from the operator shell), because the technique itself is the Kubernetes exec API.
