@@ -18,7 +18,7 @@ defaults:
     working-directory: responder
 
 env:
-  UV_VERSION: "0.9.18"
+  UV_VERSION: "0.13.9"
 
 jobs:
   lint:
