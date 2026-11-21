@@ -1,7 +1,7 @@
 """The boundary between the HTTP layer and incident processing.
 
-The webhook hands accepted incidents to an `EventSink` and returns immediately. The real sink (a
-bounded queue) arrives in S2-04/05; `NullSink` lets the webhook be built and tested on its own.
+The webhook hands accepted incidents to an `EventSink` and returns immediately. The production sink
+is the `WorkerPool` (a bounded queue). `NullSink` lets the webhook and models be tested alone.
 """
 
 from __future__ import annotations
