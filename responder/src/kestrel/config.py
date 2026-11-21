@@ -7,9 +7,10 @@ dump. This module grows as later tasks need more settings.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -22,8 +23,9 @@ class Settings(BaseSettings):
 
     # Namespaces the responder is allowed to act in (FR-SAF-04). Accepts a comma-separated string
     # (KESTREL_TARGET_NAMESPACES="vuln-app,team-a") or a list. Must match the Helm value that
-    # renders the RoleBindings, or actions get a 403 at apply time.
-    target_namespaces: frozenset[str] = frozenset()
+    # renders the RoleBindings, or actions get a 403 at apply time. NoDecode stops pydantic-settings
+    # from JSON-decoding the env value, so the validator below can split a plain comma string.
+    target_namespaces: Annotated[frozenset[str], NoDecode] = frozenset()
 
     @field_validator("target_namespaces", mode="before")
     @classmethod
