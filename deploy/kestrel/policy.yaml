@@ -1,0 +1,47 @@
+# Kestrel response policy. Mounted read-only at /etc/kestrel/policy.yaml from a ConfigMap.
+# Schema and validation: docs/policy-reference.md. Priorities are matched by rule name, not number.
+# Ships with dryRun: true; flip per rule following the rollout procedure (policy-reference section 7).
+apiVersion: kestrel.io/v1alpha1
+kind: ResponsePolicy
+
+defaults:
+  dryRun: true
+  dedupWindow: 60s
+  protectedNamespaces: [kube-system, falco, kestrel, monitoring]
+  rateLimit: { capacity: 10, refillPerMinute: 10 }
+  isolate: { detach: true, onPartial: continue }
+  evidence: { maxLogBytes: 5Mi, maxTotalBytes: 50Mi, timeout: 30s }
+
+rules:
+  # Scenario 1: could be a legitimate admin. Flag and tell a human.
+  - name: shell-in-container
+    match: { rules: ["Terminal shell in container"] }
+    actions: [label, notify]
+
+  # Scenario 2: credential access. Contain and keep evidence, do not kill.
+  - name: sensitive-file-read
+    match: { rules: ["Read sensitive file untrusted", "Search Private Keys or Passwords"] }
+    actions: [label, isolate, collect_evidence, notify]
+
+  # Scenario 3: interactive attacker access. Full response.
+  - name: reverse-shell
+    match:
+      rules:
+        - "Redirect STDOUT/STDIN to Network Connection in Container"
+        - "Netcat Remote Code Execution in Container"
+    actions: [label, isolate, collect_evidence, terminate, notify]
+
+  # Scenario 4: container drift. Full response.
+  - name: container-drift
+    match: { rules: ["Drop and execute new binary in container"] }
+    actions: [label, isolate, collect_evidence, terminate, notify]
+
+  # Scenario 5: API recon with the service account token. Contain, keep evidence.
+  - name: k8s-api-recon
+    match: { rules: ["Contact K8S API Server From Container"] }
+    actions: [label, isolate, collect_evidence, notify]
+
+  # Scenario 6: resource hijacking. Cut egress and kill.
+  - name: crypto-mining
+    match: { rules: ["Kestrel Outbound Connection to Mining Pool Port"] }
+    actions: [label, isolate, collect_evidence, terminate, notify]
