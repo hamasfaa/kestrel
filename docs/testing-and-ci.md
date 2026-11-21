@@ -9,7 +9,7 @@ Version 0.1 (draft). Implements NFR-QUA-01..03, NFR-SUP-01..03 and the measureme
 | Unit | CI + local | Fake gateways (in-memory) | No | Logic: parsing, policy, safeguards, actions, formatting. |
 | Component | CI + local | `MagicMock` of `CoreV1Api` / `NetworkingV1Api` | No | Gateway code builds the exact API calls (patch bodies, preconditions, field selectors). |
 | E2E | CI (kind) | Real API server | No; synthetic payloads | Actions really change cluster state; dry-run really does not. |
-| Scenario | Lab VM (k3s) | Real | Real | Detection + response per scenario; produces benchmark data. |
+| Scenario | Lab host (k3s on WSL2, ADR-0007) | Real | Real | Detection + response per scenario; produces benchmark data. |
 
 ## 2. Unit and component tests
 
@@ -48,7 +48,7 @@ Minimum cases:
 
 Test runner: `pytest` with a `kubernetes` client fixture using the kind kubeconfig, marked `@pytest.mark.e2e` and excluded from the default run.
 
-## 4. MTTR benchmark (lab VM)
+## 4. MTTR benchmark (lab host)
 
 ### Method
 
@@ -57,7 +57,7 @@ Test runner: `pytest` with a `kubernetes` client fixture using the kind kubeconf
 3. Repetitions: at least 20 per scenario (the first run after a pod restart is discarded as warm-up). The exact count goes in the README with the results.
 4. Collect audit lines with `kubectl -n kestrel logs deploy/kestrel-responder | jq 'select(.log_type=="audit")'` into `notebooks/data/<date>/audit.jsonl`, and the attack script logs alongside.
 5. `notebooks/mttr-benchmark.ipynb` computes p50/p95 per scenario for: detection latency, pipeline latency, time to containment, time to termination. Percentiles are computed from raw audit values, not from histogram buckets, because bucket interpolation rounds the result.
-6. Record environment with the results: VM vCPU/RAM, hypervisor, kernel, k3s version, Falco version, responder image digest.
+6. Record environment with the results: lab host type (WSL2 or VM), vCPU/RAM limits, kernel, k3s version, Falco version, responder image digest.
 
 ### Clock caveat
 
@@ -108,4 +108,4 @@ uv run mypy --strict src tests
 uv run pytest -m "not e2e"
 ```
 
-A `Makefile` at the repo root wraps these plus `make e2e` (kind) and `make lab-up` (VM).
+A `Makefile` at the repo root wraps these plus `make e2e` (kind) and `make lab-up` (lab host).

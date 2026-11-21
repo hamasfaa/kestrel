@@ -26,7 +26,7 @@ Kestrel is a Kubernetes runtime incident responder. It receives Falco alerts thr
 | G3  | Preserve forensic evidence with a verifiable chain of custody.  | Evidence exists before `terminate`; `sha256sum -c` passes; manifest digest matches the audit record.              |
 | G4  | Be safe by construction.                                        | Dry-run changes nothing; protected namespaces are never modified; dedup and rate limit hold under an event flood. |
 | G5  | Measure response speed.                                         | p50/p95 of pipeline latency, time to containment and time to termination published in the README.                 |
-| G6  | Be reproducible.                                                | A fresh Ubuntu 24.04 VM reaches a working lab by following the README only.                                       |
+| G6  | Be reproducible.                                                | A fresh lab host (WSL2 Ubuntu or an Ubuntu 24.04 VM, ADR-0007) reaches a working lab by following the README only.                                       |
 
 ### Non-goals
 
@@ -135,7 +135,7 @@ Kestrel is a Kubernetes runtime incident responder. It receives Falco alerts thr
 | NFR-SUP-03 | Pinning         | Helm charts, image tags and Python dependencies pinned (lockfile via `uv`).                                                                            |
 | NFR-OBS-01 | Metrics         | Events received, deduplicated, ignored, actions by type and result, detection-to-response and pipeline latency histograms.                             |
 | NFR-OBS-02 | Dashboards      | Grafana dashboards stored as JSON in the repo and provisioned automatically.                                                                           |
-| NFR-RES-01 | Footprint       | Whole lab fits in a 4 vCPU / 8 GB VM. Budget in [architecture.md](architecture.md) section 7.                                                          |
+| NFR-RES-01 | Footprint       | Whole lab fits in 4 vCPU / 8 GB (WSL2 limit or VM, ADR-0007). Budget in [architecture.md](architecture.md) section 7.                                                          |
 | NFR-DOC-01 | Docs            | English for code, comments, commits, README and docs. ADRs for significant decisions.                                                                  |
 
 ## 8. Success criteria (release gate for v1.0)
@@ -145,7 +145,7 @@ Kestrel is a Kubernetes runtime incident responder. It receives Falco alerts thr
 3. No action touches a protected namespace. Dry-run mode changes nothing (verified by e2e test).
 4. MTTR is measured and published in the README.
 5. CI is green, e2e passes, the image is signed.
-6. The lab rebuilds from scratch on a new VM following the README.
+6. The lab rebuilds from scratch on a new lab host (WSL2 distro or VM) following the README.
 
 ## 9. Key metrics definitions
 
@@ -157,7 +157,7 @@ Kestrel is a Kubernetes runtime incident responder. It receives Falco alerts thr
 | Time to termination            | `terminate` completion minus `event.time`.                               | `kestrel_detection_to_response_seconds{action="terminate"}` |
 | MTTR (reported)                | p50 and p95 of time to containment and time to termination per scenario. | Benchmark notebook                                          |
 
-**Proposed targets** (to be confirmed after the first baseline run, not claims): p95 time to containment under 5 s, p95 pipeline latency under 1 s, on the lab VM with dry-run off.
+**Proposed targets** (to be confirmed after the first baseline run, not claims): p95 time to containment under 5 s, p95 pipeline latency under 1 s, on the lab host with dry-run off.
 
 ## 10. Deliverables
 

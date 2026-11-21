@@ -22,8 +22,11 @@ Likelihood and impact: L (low), M (medium), H (high).
 | R-12 | Falco rule names or priorities change between 0.45.x patch releases. | L | M | Policy matches on names; scenario tests fail loudly; pin chart version. | Mitigated by design |
 | R-13 | Discord rate limits during `make attack-all`. | M | L | Retry once, aggregate rate-limited notices. | Mitigated by design |
 | R-14 | Time sink: polishing observability before the responder works. | M | M | Order of work is the owner's call; flagged here as a scope risk. | Open |
-| R-15 | Host has 32.8 GB free on C: (only drive). VM disk, container images and Prometheus/Loki data can fill it. | M | H | Free space to at least 50 GB before S0-02; thin-provisioned 40 GB VM disk; short retention. | Open |
-| R-16 | Host has 15.7 GB RAM; an 8 GB VM leaves about 7.7 GB for Windows, IDE and browser. | M | M | Close heavy apps during lab runs; if the host swaps, lower the VM to 7 GB and trim the observability stack first. | Open |
+| R-15 | Host has 32.8 GB free on C: (only drive). The WSL2 virtual disk grows with container images and Prometheus/Loki data, and does not shrink by itself. | M | H | Short retention; prune unused images (`k3s crictl rmi --prune`); keep at least 15 GB free on C:. Lower than with a VM (ADR-0007). | Open |
+| R-16 | Host has 15.7 GB RAM. | L | M | WSL2 capped at 6 GB in `.wslconfig` (raise to 8 GB only for benchmarks); idle lab measured at 970 Mi. Trim observability first if Windows swaps. | Mitigated by ADR-0007 |
+| R-17 | WSL2 NAT address may change after a Windows reboot, and the k3s node IP with it. | M | M | Survived `wsl --shutdown` in spike 0001. Retest after a Windows reboot. Recovery: `sudo systemctl restart k3s`; worst case uninstall and reinstall the pinned version. | Open |
+| R-18 | Installing the distro's `iptables` package changes which binaries k3s uses. | L | M | Do not install it; use k3s bundled tools for inspection. | Mitigated by design |
+| R-19 | WSL2 interop and `C:` automount let a process that escapes a container reach Windows. | L | H | Disable interop and automount in `/etc/wsl.conf` before the first attack scenario (Sprint 1); choose the daily kubectl workflow at the same time. | Open |
 
 ## 2. Items to verify (VERIFY)
 
@@ -35,7 +38,7 @@ Each must be checked against the pinned version with the stated method before th
 | V-02 | Falcosidekick Loki and Discord output keys. | Same | architecture |
 | V-03 | Falcosidekick UI dependency on Redis and its memory. | Chart values | architecture section 7 |
 | V-04 | Falco `append_output` (or equivalent) key and chart exposure. | Falco config reference, `helm show values` | attack-scenarios section 3 |
-| V-05 | Container name and rules file path inside the Falco pod. | `kubectl -n falco get ds falco -o yaml` | attack-scenarios section 2 |
+| V-05 | Container name and rules file path inside the Falco pod. Container name `falco` confirmed (`logs -c falco` works, spike 0001); rules path still open. | `kubectl -n falco get ds falco -o yaml` | attack-scenarios section 2 |
 | V-06 | `outbound` macro present; `fd.sport` is the server port on outbound connect. | Installed `falco_rules.yaml`; Falco field docs | custom rule |
 | V-07 | Falco rule file validation command for 0.45.x. | `falco --help` in the Falco image | CI `manifests` job |
 | V-08 | k3s default pod/service CIDRs. | `k3s` docs for the pinned version | NetworkPolicies |
@@ -56,6 +59,7 @@ Each must be checked against the pinned version with the stated method before th
 | 2026-11-21 | D-02 | GitHub user `hamasfaa`, repo `github.com/hamasfaa/kestrel`, image `ghcr.io/hamasfaa/kestrel-responder`. |
 | 2026-11-21 | D-03 to D-11 | Recommendations below accepted as written. ADR-0002, ADR-0004 and ADR-0005 moved to Accepted. |
 | 2026-11-21 | D-12 | Direction accepted (ADR-0006 rule: distroless if Python 3.12 or newer is available, else hardened slim). Final pick waits on V-12 in S0-05. |
+| 2026-11-21 | D-13 | Lab host changed from a VMware VM to the existing WSL2 Ubuntu distro after spike 0001 passed ([ADR-0007](adr/0007-wsl2-as-lab-host.md)). Supersedes the hypervisor part of D-01. Pins: k3s `v1.37.2+k3s1`, Falco chart `9.2.2` (app `0.45.2`), in `infra/versions.env`. |
 
 ### Original options
 

@@ -52,7 +52,7 @@ The responder is the only custom service. Everything else is an upstream compone
 
 | Component | Namespace | Source | Role |
 |---|---|---|---|
-| k3s | host | k3s install script, pinned version, `--disable traefik` | Single-node cluster. Embedded kube-router network policy controller enforces NetworkPolicy. |
+| k3s | lab host: WSL2 Ubuntu ([ADR-0007](adr/0007-wsl2-as-lab-host.md)) or Ubuntu VM | Official install script (docs.k3s.io), version from `infra/versions.env` (`v1.37.2+k3s1`), Traefik disabled in `infra/k3s/config.yaml` | Single-node cluster. Embedded kube-router (`v2.11.1-k3s1`) network policy controller enforces NetworkPolicy. |
 | Falco | `falco` | Helm `falcosecurity/falco` (0.45.x), `driver.kind=modern_ebpf` | Syscall detection. Loads stable rules plus `kestrel_rules.yaml`. |
 | Falcosidekick | `falco` | Same chart, `falcosidekick.enabled=true` | Fans alerts out to UI, Loki, Discord (raw) and the responder webhook. |
 | Falcosidekick UI | `falco` | Same chart, `falcosidekick.webui.enabled=true` | Alert browsing for the demo. |
@@ -153,9 +153,13 @@ Not granted: `pods/exec`, `pods/ephemeralcontainers`, `secrets`, any cluster-sco
 
 `automountServiceAccountToken` is enabled only for the responder. All other lab workloads except the deliberately weak vulnerable app set it to `false`.
 
-## 7. Resource budget (8 GB VM)
+## 7. Resource budget (8 GB lab host)
 
 These are **budget allocations to be validated**, not measurements. Requests and limits in values files follow this table; the first lab run records real usage in this section.
+
+On WSL2 the cap is set in `%UserProfile%\.wslconfig` (currently `memory=6GB`, `processors=4`, `swap=4GB`), raised to 8 GB for the Sprint 5 benchmark if needed.
+
+**First measurement** (spike 0001, idle, k3s + Falco only): node 970 Mi in use; Falco 72 Mi, metrics-server 17 Mi, CoreDNS 11 Mi, local-path provisioner 7 Mi.
 
 | Component | Memory limit budget | Notes |
 |---|---|---|

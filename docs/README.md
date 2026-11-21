@@ -21,6 +21,7 @@ All documents are **v0.1 drafts** written before any code exists. Anything marke
 | [risks-and-open-questions.md](risks-and-open-questions.md) | Risk register, items to verify, decisions pending. | Project owner |
 | [project-plan.md](project-plan.md) | Sprints, task backlog with estimates, Definition of Done. | Project owner |
 | [adr/](adr/) | Architecture Decision Records. | Everyone |
+| [spikes/](spikes/) | Time-boxed experiments and their evidence (for example WSL2 as lab host). | Engineers |
 
 ## Conventions
 

@@ -1,0 +1,9 @@
+# k3s server configuration for the Kestrel lab.
+# Copy to /etc/rancher/k3s/config.yaml before installing k3s.
+# Keys mirror CLI flags without the leading dashes: https://docs.k3s.io/installation/configuration
+
+# Traefik is not needed: the vulnerable app is ClusterIP-only and reached through port-forward.
+# Disabling it also uninstalls it from an existing cluster:
+# https://docs.k3s.io/installation/packaged-components
+disable:
+  - traefik

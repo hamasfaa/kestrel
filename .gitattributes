@@ -1,0 +1,7 @@
+# Shell scripts and manifests run inside Linux (WSL2/VM); keep LF even with core.autocrlf=true.
+*.sh    text eol=lf
+*.yaml  text eol=lf
+*.yml   text eol=lf
+*.env   text eol=lf
+*.py    text eol=lf
+Makefile text eol=lf
