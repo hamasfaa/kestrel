@@ -51,12 +51,12 @@ Goal: a running empty cluster, a repo with CI for code quality, and every blocki
 
 | ID | Task | Refs | Est. |
 |---|---|---|---|
-| S0-01 | Answer decisions D-01 to D-12; update ADR statuses (Proposed to Accepted or rejected). | D-01..D-12, ADR-0002/0004/0005/0006 | 2 h |
+| S0-01 | Answer decisions D-01 to D-12; update ADR statuses (Proposed to Accepted or rejected). **Done 2026-11-21.** | D-01..D-12, ADR-0002/0004/0005/0006 | 2 h |
 | S0-02 | ~~Create Ubuntu 24.04 VM~~ Prepare the lab host: WSL2 Ubuntu with `.wslconfig` limits; spike 0001 (Falco + NetworkPolicy on WSL2). **Done 2026-11-21.** | D-01, D-13, ADR-0007 | 2 h |
-| S0-03 | Install k3s following the official docs with the pinned version and `infra/k3s/config.yaml` (Traefik disabled); confirm the network policy controller runs; record pod/service CIDRs. **k3s installed; CIDRs (V-08) still open.** | V-08 | 2 h |
-| S0-04 | Create GitHub repo, `.gitignore`, license, branch protection on `main`, Dependabot for Actions and pip. | D-02, NFR-SUP-02 | 1 h |
-| S0-05 | `responder/` skeleton: `uv init`, `pyproject.toml` with ruff, mypy strict and pytest config, pinned Python version. | V-12, D-12, NFR-QUA-01 | 2 h |
-| S0-06 | `ci.yml` with `lint`, `typecheck`, `test` jobs; actions pinned to SHA; `permissions: contents: read`. | NFR-SUP-02 | 2 h |
+| S0-03 | Install k3s following the official docs with the pinned version and `infra/k3s/config.yaml` (Traefik disabled); confirm the network policy controller runs; record pod/service CIDRs. **Done 2026-11-21.** | V-08 | 2 h |
+| S0-04 | Create GitHub repo, `.gitignore`, license, branch protection on `main`, Dependabot for Actions and uv. **Repo, `.gitignore`, Dependabot done; license and ruleset pending (owner).** | D-02, NFR-SUP-02 | 1 h |
+| S0-05 | `responder/` skeleton: `uv init`, `pyproject.toml` with ruff, mypy strict and pytest config, pinned Python version. **Done 2026-11-21 (Python 3.13).** | V-12, D-12, NFR-QUA-01 | 2 h |
+| S0-06 | `ci.yml` with `lint`, `typecheck`, `test` jobs; actions pinned to SHA; `permissions: contents: read`. **Written 2026-11-21; first green run pending push.** | NFR-SUP-02 | 2 h |
 
 Sprint 0 total: about 11 h.
 

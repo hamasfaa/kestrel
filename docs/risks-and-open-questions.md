@@ -41,11 +41,11 @@ Each must be checked against the pinned version with the stated method before th
 | V-05 | Container name and rules file path inside the Falco pod. Container name `falco` confirmed (`logs -c falco` works, spike 0001); rules path still open. | `kubectl -n falco get ds falco -o yaml` | attack-scenarios section 2 |
 | V-06 | `outbound` macro present; `fd.sport` is the server port on outbound connect. | Installed `falco_rules.yaml`; Falco field docs | custom rule |
 | V-07 | Falco rule file validation command for 0.45.x. | `falco --help` in the Falco image | CI `manifests` job |
-| V-08 | k3s default pod/service CIDRs. | `k3s` docs for the pinned version | NetworkPolicies |
+| V-08 | k3s default pod/service CIDRs. **Closed 2026-11-21:** cluster `10.42.0.0/16` (node slice `10.42.0.0/24`), service `10.43.0.0/16`, API service IP `10.43.0.1`; matches docs.k3s.io/cli/server defaults. | `k3s` docs for the pinned version | NetworkPolicies |
 | V-09 | kindnet NetworkPolicy enforcement in the pinned kind version. | kind release notes | e2e |
 | V-10 | Core Event field selectors (`reportingComponent`, `reason`, `involvedObject.uid`). | `kubectl get events --field-selector ...` on the cluster | evidence, runbook |
 | V-11 | `read_namespaced_pod_log` supports `limit_bytes` and `previous`; error code when no previous container. | `kubernetes` client docs / live test | evidence |
-| V-12 | Latest stable CPython and wheel availability of pydantic-core and other compiled deps. | python.org, PyPI | responder |
+| V-12 | Latest stable CPython and wheel availability of pydantic-core and other compiled deps. **Closed 2026-11-21:** latest stable 3.15.2; distroless `python3-debian13` ships Debian 13 Python 3.13.5; `uv sync` on 3.13 resolves all wheels. | python.org, PyPI | responder |
 | V-13 | `pip-audit` invocation against a `uv` lockfile. | pip-audit and uv docs | CI |
 | V-14 | Responder egress path to API server under kube-router. | Lab test | responder NetworkPolicy |
 
@@ -58,7 +58,7 @@ Each must be checked against the pinned version with the stated method before th
 | 2026-11-21 | D-01 | VMware Workstation, Ubuntu 24.04 server VM, 4 vCPU / 8 GB. |
 | 2026-11-21 | D-02 | GitHub user `hamasfaa`, repo `github.com/hamasfaa/kestrel`, image `ghcr.io/hamasfaa/kestrel-responder`. |
 | 2026-11-21 | D-03 to D-11 | Recommendations below accepted as written. ADR-0002, ADR-0004 and ADR-0005 moved to Accepted. |
-| 2026-11-21 | D-12 | Direction accepted (ADR-0006 rule: distroless if Python 3.12 or newer is available, else hardened slim). Final pick waits on V-12 in S0-05. |
+| 2026-11-21 | D-12 | ADR-0006 accepted: distroless Debian 13 (`nonroot`), Python 3.13. Latest stable (3.15) traded for a minimal base. |
 | 2026-11-21 | D-13 | Lab host changed from a VMware VM to the existing WSL2 Ubuntu distro after spike 0001 passed ([ADR-0007](adr/0007-wsl2-as-lab-host.md)). Supersedes the hypervisor part of D-01. Pins: k3s `v1.37.2+k3s1`, Falco chart `9.2.2` (app `0.45.2`), in `infra/versions.env`. |
 
 ### Original options

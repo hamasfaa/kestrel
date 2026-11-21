@@ -1,0 +1,80 @@
+[project]
+name = "kestrel"
+version = "0.1.0"
+description = "Kestrel responder: policy-driven automated response to Falco alerts on Kubernetes"
+# Interpreter fixed by the runtime image (distroless Debian 13 ships Python 3.13), see docs/adr/0006.
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.0",
+    "httpx>=0.28.1",
+    "kubernetes>=37.0.3",
+    "prometheus-client>=0.26.0",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+    "pyyaml>=6.0.4",
+    "uvicorn>=0.54.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.18,<0.10.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+    "types-pyyaml>=6.0.12.20261113",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "S",        # flake8-bandit (security)
+    "N",        # pep8-naming
+    "SIM",      # simplify
+    "PT",       # pytest style
+    "RUF",      # ruff-specific
+    "ASYNC",    # blocking calls inside async code
+    "DTZ",      # naive datetimes
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]   # assert is how pytest works
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# The official kubernetes client ships no type information.
+module = ["kubernetes", "kubernetes.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config"]
+markers = [
+    "e2e: end-to-end tests against a real cluster (kind); excluded by default with -m 'not e2e'",
+]
+
+[tool.coverage.run]
+source = ["kestrel"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false

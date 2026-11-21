@@ -6,7 +6,7 @@ Version 0.1 (draft). Requirement IDs refer to [product-requirements.md](product-
 
 | Concern | Choice | Reason |
 |---|---|---|
-| Language | CPython, latest stable at bootstrap time (floor 3.12) | Brief requirement. Exact minor pinned in `pyproject.toml` and the image after confirming wheels exist for all dependencies (`VERIFY`). |
+| Language | CPython 3.13 | Fixed by the runtime image (distroless Debian 13), see [ADR-0006](adr/0006-container-base-image.md). Latest stable (3.15) was traded for a minimal base. |
 | HTTP | FastAPI + Uvicorn | Async request handling, Pydantic integration, OpenAPI for free. |
 | Validation | Pydantic v2 | Falco payload and policy schemas, strict mode, `extra="forbid"` on policy. |
 | Kubernetes | Official `kubernetes` client (sync) run in a bounded thread pool | See [ADR-0004](adr/0004-concurrency-model.md). |

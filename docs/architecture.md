@@ -180,7 +180,7 @@ Prometheus packaging (decided in D-03: option A, with option B as the fallback i
 
 ## 8. Network model
 
-- Pod CIDR and service CIDR are k3s defaults (`10.42.0.0/16`, `10.43.0.0/16`, `VERIFY` on the installed version). NetworkPolicies that need "anything outside the cluster" use `ipBlock` `0.0.0.0/0` with these two ranges in `except`.
+- Pod CIDR and service CIDR are k3s defaults (`10.42.0.0/16`, `10.43.0.0/16`, verified on `v1.37.2+k3s1`, V-08). NetworkPolicies that need "anything outside the cluster" use `ipBlock` `0.0.0.0/0` with these two ranges in `except`.
 - The API server runs on the host network. Inside pods it is reached through the `kubernetes` Service (`10.43.0.1:443`), which is DNATed to the node IP on port 6443. Egress rules for the responder therefore allow the node IP on 6443 and the service IP on 443. Whether kube-router evaluates the policy before or after DNAT is `VERIFY` in the lab.
 - NetworkPolicy has no FQDN support. Discord egress is allowed as TCP 443 to non-cluster addresses. This is a documented limitation, not a bug.
 

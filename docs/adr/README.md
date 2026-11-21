@@ -9,7 +9,7 @@ Format: lightweight MADR. One decision per file, numbered, never renumbered. A s
 | [0003](0003-k3s-for-lab-kind-for-ci.md) | k3s for the lab, kind for CI | Accepted |
 | [0004](0004-concurrency-model.md) | Concurrency model: async intake, threaded sync Kubernetes client | Accepted |
 | [0005](0005-quarantine-under-additive-networkpolicy.md) | Quarantine under additive NetworkPolicy | Accepted |
-| [0006](0006-container-base-image.md) | Container base image for the responder | Proposed |
+| [0006](0006-container-base-image.md) | Container base image for the responder | Accepted |
 | [0007](0007-wsl2-as-lab-host.md) | WSL2 as the lab host | Accepted |
 
 ADR-0001 and ADR-0003 come straight from the project brief. ADR-0002, 0004 and 0005 were approved by the owner on 2026-11-21. `Proposed` items still wait on a decision or a verification (see [../risks-and-open-questions.md](../risks-and-open-questions.md) section 3).
