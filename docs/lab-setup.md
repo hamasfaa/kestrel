@@ -102,3 +102,28 @@ curl.exe -s "http://localhost:8080/api/diagnostics?host=127.0.0.1"
 Expected: the "INTENTIONALLY VULNERABLE, LAB ONLY" banner, then normal ping output. Attacks are run from the `attacker` namespace, not from Windows ([attack-scenarios.md](attack-scenarios.md)).
 
 After rebuilding the image with the same tag, re-import it and run `kubectl -n vuln-app rollout restart deploy/vulnerable-app`.
+
+## 5. attacker (LAB ONLY)
+
+Same build-and-import pattern as the target. The attacker pod only listens; nothing is exposed outside the cluster.
+
+```powershell
+docker build -t kestrel/attacker:0.1.0 apps/attacker
+docker save kestrel/attacker:0.1.0 -o "$env:TEMP\attacker.tar"
+Copy-Item "$env:TEMP\attacker.tar" "\\wsl$\Ubuntu\tmp\attacker.tar"
+wsl -d Ubuntu -u root -- k3s ctr images import /tmp/attacker.tar
+wsl -d Ubuntu -u root -- rm /tmp/attacker.tar
+Remove-Item "$env:TEMP\attacker.tar"
+
+kubectl apply -k apps/attacker/k8s
+kubectl -n attacker rollout status deploy/attacker --timeout=2m
+```
+
+Check the listeners from inside the attacker pod:
+
+```powershell
+kubectl -n attacker exec deploy/attacker -- bash -c "ss -ltn | grep -E '9001|8000|3333|4444'"
+kubectl -n attacker exec deploy/attacker -- curl -s http://localhost:8000/payload -o /tmp/p && echo downloaded
+```
+
+Expected: all four ports in LISTEN, and the payload downloads. Reachability from the target (`attacker.attacker.svc`) is exercised in S1-05.

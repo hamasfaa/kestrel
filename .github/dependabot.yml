@@ -27,3 +27,8 @@ updates:
     directory: /apps/vulnerable-app
     schedule:
       interval: monthly
+
+  - package-ecosystem: docker
+    directory: /apps/attacker
+    schedule:
+      interval: monthly

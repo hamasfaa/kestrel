@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: attacker
+  labels:
+    kestrel.io/role: attacker
+  annotations:
+    # Not a Kestrel target: scenarios need the listeners to stay alive. Kestrel never acts here.
+    kestrel.io/warning: "LAB ONLY attack tooling"
