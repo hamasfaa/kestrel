@@ -1,0 +1,45 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: attacker
+  namespace: attacker
+  labels:
+    app.kubernetes.io/name: attacker
+    app.kubernetes.io/part-of: kestrel-lab
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: attacker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: attacker
+        app.kubernetes.io/part-of: kestrel-lab
+    spec:
+      # No API access needed from the attacker pod itself.
+      automountServiceAccountToken: false
+      containers:
+        - name: attacker
+          image: kestrel/attacker:0.1.0
+          imagePullPolicy: Never
+          ports:
+            - { name: revshell, containerPort: 9001 }
+            - { name: payload, containerPort: 8000 }
+            - { name: pool-a, containerPort: 3333 }
+            - { name: pool-b, containerPort: 4444 }
+          readinessProbe:
+            tcpSocket:
+              port: payload
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: payload
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi

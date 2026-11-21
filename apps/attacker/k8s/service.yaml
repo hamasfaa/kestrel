@@ -1,0 +1,18 @@
+# ClusterIP so the target can reach the listeners at attacker.attacker.svc.
+# Scenarios connect from vuln-app to these ports; nothing is exposed outside the cluster.
+apiVersion: v1
+kind: Service
+metadata:
+  name: attacker
+  namespace: attacker
+  labels:
+    app.kubernetes.io/name: attacker
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: attacker
+  ports:
+    - { name: revshell, port: 9001, targetPort: revshell }
+    - { name: payload, port: 8000, targetPort: payload }
+    - { name: pool-a, port: 3333, targetPort: pool-a }
+    - { name: pool-b, port: 4444, targetPort: pool-b }
