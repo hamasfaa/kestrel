@@ -86,7 +86,7 @@ Goal: the responder receives real alerts, applies every safeguard and the policy
 
 | ID | Task | Refs | Est. |
 |---|---|---|---|
-| S2-01 | `models/falco.py`: `FalcoEvent`, `Priority`, nanosecond time parsing, DNS-name validation for namespace and pod. Unit tests against S1-10 fixtures. | FR-ING-04 | 3 h |
+| S2-01 | `models/falco.py`: `FalcoEvent`, `Priority`, nanosecond time parsing, DNS-name validation for namespace and pod. Unit tests against S1-10 fixtures. **Done 2026-11-21: model + 31 tests, 100% coverage on falco.py.** | FR-ING-04 | 3 h |
 | S2-02 | `models/policy.py`, `policy/loader.py`, `policy/engine.py`: schema, validation rules V1 to V8, first-match-wins. Unit tests per rule. | FR-POL-01..04 | 4 h |
 | S2-03 | FastAPI app factory, `POST /v1/events/falco`, constant-time token check, body size middleware. | FR-ING-01..03 | 3 h |
 | S2-04 | Queue, consumer tasks, thread offload, graceful shutdown, `/healthz`, `/readyz`. | FR-ING-05..07, ADR-0004 | 3 h |
