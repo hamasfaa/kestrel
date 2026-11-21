@@ -1,0 +1,79 @@
+# TEMPORARY lab manifest (S2-09). Runs the responder in dry-run, log-only mode so the end-to-end
+# path (Falcosidekick -> webhook -> queue -> workers) can be exercised before the real actions and
+# RBAC exist. The Helm chart in deploy/kestrel (S3-06) replaces this with least-privilege RBAC, a
+# NetworkPolicy, a PVC and ConfigMap-driven policy. No RBAC is bound here: the log-only handler makes
+# no Kubernetes calls yet.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kestrel-responder
+  namespace: kestrel
+  labels:
+    app.kubernetes.io/name: kestrel-responder
+    app.kubernetes.io/part-of: kestrel
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kestrel-responder
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kestrel-responder
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532        # distroless "nonroot" uid
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: responder
+          image: kestrel-responder:dev
+          imagePullPolicy: Never   # image is imported into k3s containerd, not pulled from a registry
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: KESTREL_WEBHOOK_TOKEN_FILE
+              value: /var/run/secrets/kestrel/webhook-token
+            - name: KESTREL_TARGET_NAMESPACES
+              value: vuln-app
+            - name: KESTREL_LOG_LEVEL
+              value: INFO
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          volumeMounts:
+            - name: webhook-token
+              mountPath: /var/run/secrets/kestrel
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: webhook-token
+          secret:
+            secretName: kestrel-webhook-token
+        - name: tmp
+          emptyDir: {}

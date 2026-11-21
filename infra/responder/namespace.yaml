@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kestrel
+  labels:
+    app.kubernetes.io/part-of: kestrel
+    # The responder's own namespace is in the mandatory protected set: it never acts here.
+    kestrel.io/protected: "true"

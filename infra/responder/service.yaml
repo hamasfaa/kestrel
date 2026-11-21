@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kestrel-responder
+  namespace: kestrel
+  labels:
+    app.kubernetes.io/name: kestrel-responder
+    app.kubernetes.io/part-of: kestrel
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: kestrel-responder
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+# Falcosidekick posts to http://kestrel-responder.kestrel.svc.cluster.local:8080/v1/events/falco (S2-10).

@@ -1,0 +1,13 @@
+# Keep the build context small and deterministic: only pyproject.toml, uv.lock and src/ are COPYed.
+tests/
+.venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+__pycache__/
+*.pyc
+htmlcov/
+.coverage
+.python-version
+Dockerfile
+.dockerignore
