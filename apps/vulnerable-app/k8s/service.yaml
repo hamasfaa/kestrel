@@ -1,0 +1,17 @@
+# ClusterIP only: reachable from inside the cluster (attacker namespace) and via kubectl port-forward.
+# Never change this to NodePort or LoadBalancer.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vulnerable-app
+  namespace: vuln-app
+  labels:
+    app.kubernetes.io/name: vulnerable-app
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: vulnerable-app
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

@@ -70,3 +70,35 @@ kubectl -n falco get pods
 | UI | `kubectl -n falco port-forward svc/falco-falcosidekick-ui 2802:2802`, open `http://localhost:2802` | Login with `admin:admin` fails; the Secret's credentials work |
 
 With Falcosidekick enabled, the chart switches Falco to `json_output: true`, so Falco's own log lines are JSON.
+
+## 4. vulnerable-app (INTENTIONALLY VULNERABLE, LAB ONLY)
+
+The image is built with Docker Desktop on Windows and imported straight into k3s's containerd. It is never pushed to a registry, and the Deployment uses `imagePullPolicy: Never`.
+
+```powershell
+# Docker Desktop must be running. From the repo root:
+docker build -t kestrel/vulnerable-app:0.1.0 apps/vulnerable-app
+docker save kestrel/vulnerable-app:0.1.0 -o "$env:TEMP\vulnerable-app.tar"
+
+# Windows can write into the WSL filesystem even with automount disabled
+Copy-Item "$env:TEMP\vulnerable-app.tar" "\\wsl$\Ubuntu\tmp\vulnerable-app.tar"
+wsl -d Ubuntu -u root -- k3s ctr images import /tmp/vulnerable-app.tar
+wsl -d Ubuntu -u root -- rm /tmp/vulnerable-app.tar
+Remove-Item "$env:TEMP\vulnerable-app.tar"
+
+kubectl apply -k apps/vulnerable-app/k8s
+kubectl -n vuln-app rollout status deploy/vulnerable-app --timeout=2m
+```
+
+Check (benign request, no injection):
+
+```powershell
+kubectl -n vuln-app port-forward svc/vulnerable-app 8080:80
+# second terminal:
+curl.exe -s "http://localhost:8080/"
+curl.exe -s "http://localhost:8080/api/diagnostics?host=127.0.0.1"
+```
+
+Expected: the "INTENTIONALLY VULNERABLE, LAB ONLY" banner, then normal ping output. Attacks are run from the `attacker` namespace, not from Windows ([attack-scenarios.md](attack-scenarios.md)).
+
+After rebuilding the image with the same tag, re-import it and run `kubectl -n vuln-app rollout restart deploy/vulnerable-app`.
