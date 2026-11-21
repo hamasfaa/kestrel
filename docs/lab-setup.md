@@ -1,0 +1,72 @@
+# Lab Setup
+
+Version 0.1. How the Kestrel lab is brought up on the WSL2 lab host ([ADR-0007](adr/0007-wsl2-as-lab-host.md)). Tool installation itself follows the official docs linked below; this page records only the project-specific choices. Pinned versions live in [../infra/versions.env](../infra/versions.env).
+
+## 1. Lab host (WSL2)
+
+1. `%UserProfile%\.wslconfig`: `memory=6GB`, `processors=4`, `swap=4GB` ([WSL config](https://learn.microsoft.com/en-us/windows/wsl/wsl-config)).
+2. `/etc/wsl.conf` in the distro: `[boot] systemd=true`, `[interop] enabled=false`, `appendWindowsPath=false`, `[automount] enabled=false`.
+3. Keep one WSL terminal open while the lab is in use; the distro (and k3s) stops when no session is open (R-20).
+
+## 2. k3s
+
+1. Copy [../infra/k3s/config.yaml](../infra/k3s/config.yaml) to `/etc/rancher/k3s/config.yaml` (Traefik disabled).
+2. Install the pinned `K3S_VERSION` with the official script and `INSTALL_K3S_VERSION` ([Quick-Start](https://docs.k3s.io/quick-start), [Environment Variables](https://docs.k3s.io/reference/env-variables)).
+3. Copy `/etc/rancher/k3s/k3s.yaml` to `~/.kube/config` in WSL (mode 600) and to `%UserProfile%\.kube\config` on Windows.
+4. On Windows, point the kubeconfig at the WSL IP, because localhost forwarding does not work with interop disabled:
+
+   ```powershell
+   wsl -d Ubuntu -- ip -4 addr show eth0          # note the inet address
+   kubectl config set-cluster default --server=https://<wsl-ip>:6443
+   kubectl get nodes
+   ```
+
+   Repeat step 4 whenever the WSL IP changes (R-17).
+
+`kubectl` and `helm` run on Windows from the repo root ([kubectl on Windows](https://kubernetes.io/docs/tasks/tools/install-kubectl-windows/), [Installing Helm](https://helm.sh/docs/intro/install/)).
+
+## 3. Falco and Falcosidekick
+
+### 3.1 Secrets (once per cluster)
+
+Two Secrets in namespace `falco`. Their values never go into the repo. The commands read values interactively so they do not land in shell history.
+
+```powershell
+kubectl create namespace falco --dry-run=client -o yaml | kubectl apply -f -
+
+# Discord webhook for the RAW alert channel (Kestrel summaries use a different channel, D-07)
+$sec = Read-Host "Discord webhook URL (raw alerts)" -AsSecureString
+$url = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec))
+kubectl -n falco create secret generic falcosidekick-outputs --from-literal=DISCORD_WEBHOOKURL=$url
+Remove-Variable url, sec
+
+# Falcosidekick UI login (replaces the chart default admin:admin) with a random password
+$bytes = New-Object byte[] 18
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$pw = [Convert]::ToBase64String($bytes)
+kubectl -n falco create secret generic falcosidekick-ui-auth --from-literal=FALCOSIDEKICK_UI_USER="admin:$pw"
+Write-Host "UI password: $pw   (store it in your password manager)"
+Remove-Variable pw, bytes
+```
+
+Without a Discord URL yet, create `falcosidekick-outputs` with an empty value (`--from-literal=DISCORD_WEBHOOKURL=`); the Discord output then stays disabled.
+
+### 3.2 Install or upgrade
+
+```powershell
+helm repo add falcosecurity https://falcosecurity.github.io/charts
+helm repo update falcosecurity
+helm upgrade --install falco falcosecurity/falco -n falco --version 9.2.2 -f infra/falco/values.yaml
+kubectl -n falco rollout status ds/falco --timeout=5m
+kubectl -n falco get pods
+```
+
+### 3.3 Check
+
+| Check | Command | Expected |
+|---|---|---|
+| Driver | `kubectl -n falco logs ds/falco -c falco \| Select-String "modern BPF"` | `Opening 'syscall' source with modern BPF probe.` |
+| Alerts reach Falcosidekick | `kubectl -n falco logs deploy/falco-falcosidekick --tail=20` | Lines per alert, `Discord - POST OK` once a URL is set |
+| UI | `kubectl -n falco port-forward svc/falco-falcosidekick-ui 2802:2802`, open `http://localhost:2802` | Login with `admin:admin` fails; the Secret's credentials work |
+
+With Falcosidekick enabled, the chart switches Falco to `json_output: true`, so Falco's own log lines are JSON.

@@ -1,0 +1,70 @@
+# Falco for the Kestrel lab.
+# Chart falcosecurity/falco 9.2.2 (Falco 0.45.2), subchart falcosidekick 0.14.x; pins in infra/versions.env.
+# Every key below was checked against `helm show values` for those chart versions (S1-01).
+#
+# Secrets are NOT in this file. Create them in namespace `falco` before installing (see docs/lab-setup.md
+# section 3.1); the pods do not start without them:
+#   falcosidekick-outputs   DISCORD_WEBHOOKURL=<raw-alert channel webhook>
+#   falcosidekick-ui-auth   FALCOSIDEKICK_UI_USER=<user>:<password>
+
+driver:
+  kind: modern_ebpf
+
+# Flush Falco logs immediately instead of buffering them.
+tty: true
+
+# Chart default limit is 1Gi; the lab budget is 512Mi (docs/architecture.md section 7).
+# Idle usage measured at 72Mi in spike 0001.
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+# collectors.containerEngine.engines.cri.sockets already includes /run/k3s/containerd/containerd.sock
+# by default, so it is not overridden here.
+
+# falco.append_output defaults to `- suggested_output: true`, which appends container and k8s fields
+# (container.id, k8s.ns.name, k8s.pod.name) to every rule's output. Kestrel depends on that; keep it.
+
+falcosidekick:
+  enabled: true
+  replicaCount: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  config:
+    # Env vars from this Secret override the chart's own (empty) values for the same keys.
+    existingSecret: falcosidekick-outputs
+    discord:
+      # Raw alerts channel. Kestrel's response summaries go to a separate channel (D-07).
+      minimumpriority: notice
+    # Responder webhook is wired in S2-10 (address + X-Kestrel-Token header via the Secret).
+
+  webui:
+    enabled: true
+    replicaCount: 1
+    # Replaces the chart default user admin:admin.
+    existingSecret: falcosidekick-ui-auth
+    resources:
+      requests:
+        cpu: 20m
+        memory: 32Mi
+      limits:
+        memory: 128Mi
+    redis:
+      resources:
+        requests:
+          cpu: 20m
+          memory: 64Mi
+        limits:
+          memory: 128Mi
+
+# Falco Talon stays off: Kestrel is the responder (docs/adr/0001).
+responseActions:
+  enabled: false
