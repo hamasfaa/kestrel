@@ -1,6 +1,6 @@
 # ADR-0002: Graduated response, isolate before terminate
 
-- Status: Proposed
+- Status: Accepted (2026-11-21, owner approval, see decision log in ../risks-and-open-questions.md)
 - Date: 2026-11-21
 - Related: G3, FR-ACT-03..05, FR-POL-04, [policy-reference.md](../policy-reference.md) section 4.1
 

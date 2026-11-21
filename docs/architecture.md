@@ -58,7 +58,7 @@ The responder is the only custom service. Everything else is an upstream compone
 | Falcosidekick UI | `falco` | Same chart, `falcosidekick.webui.enabled=true` | Alert browsing for the demo. |
 | Kestrel Responder | `kestrel` | This repo, image in GHCR | Policy evaluation and response actions. |
 | Evidence PVC | `kestrel` | k3s `local-path` StorageClass | Evidence storage, ReadWriteOnce. |
-| Prometheus | `monitoring` | `DECISION` (see section 7) | Metrics, including responder histograms. |
+| Prometheus | `monitoring` | Helm `kube-prometheus-stack`, Alertmanager disabled (D-03) | Metrics, including responder histograms. |
 | Loki | `monitoring` | Helm `grafana/loki`, single binary, filesystem storage | Stores Falco alerts from Falcosidekick. |
 | Grafana | `monitoring` | Helm chart, dashboards provisioned from repo JSON | Dashboards. |
 | vulnerable-app | `vuln-app` | This repo | Target with command injection. |
@@ -123,7 +123,7 @@ kestrel/
 │   ├── falco/               # values.yaml, rules/kestrel_rules.yaml
 │   └── observability/       # prometheus, loki, grafana values; dashboards/*.json
 ├── deploy/
-│   ├── kestrel/             # Helm chart for the responder (DECISION: chart vs kustomize)
+│   ├── kestrel/             # Helm chart for the responder (D-04)
 │   └── tools/               # evidence-reader pod and other runbook helpers
 ├── responder/               # Python package (src layout), pyproject.toml, uv.lock, Dockerfile
 ├── apps/
@@ -169,9 +169,9 @@ These are **budget allocations to be validated**, not measurements. Requests and
 | vulnerable-app + attacker | 256 MB | |
 | Headroom | about 2.3 GB | Page cache, spikes, kubectl, builds. |
 
-`DECISION` Prometheus packaging:
+Prometheus packaging (decided in D-03: option A, with option B as the fallback if the stack exceeds the memory budget):
 
-- **Option A (recommended): `kube-prometheus-stack` with Alertmanager disabled.** Gives ServiceMonitor CRDs and the Grafana dashboard sidecar for provisioning from ConfigMaps. Costs more memory (operator, kube-state-metrics, node-exporter).
+- **Option A (chosen): `kube-prometheus-stack` with Alertmanager disabled.** Gives ServiceMonitor CRDs and the Grafana dashboard sidecar for provisioning from ConfigMaps. Costs more memory (operator, kube-state-metrics, node-exporter).
 - **Option B: `prometheus-community/prometheus` + standalone Grafana chart.** Lighter, scrape config by annotations, dashboards provisioned through the Grafana chart's dashboard providers.
 
 ## 8. Network model

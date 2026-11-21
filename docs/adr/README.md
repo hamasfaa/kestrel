@@ -5,13 +5,13 @@ Format: lightweight MADR. One decision per file, numbered, never renumbered. A s
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-custom-responder-vs-falco-talon.md) | Custom Python responder instead of Falco Talon | Accepted |
-| [0002](0002-graduated-response-isolate-before-terminate.md) | Graduated response: isolate before terminate | Proposed |
+| [0002](0002-graduated-response-isolate-before-terminate.md) | Graduated response: isolate before terminate | Accepted |
 | [0003](0003-k3s-for-lab-kind-for-ci.md) | k3s for the lab, kind for CI | Accepted |
-| [0004](0004-concurrency-model.md) | Concurrency model: async intake, threaded sync Kubernetes client | Proposed |
-| [0005](0005-quarantine-under-additive-networkpolicy.md) | Quarantine under additive NetworkPolicy | Proposed |
+| [0004](0004-concurrency-model.md) | Concurrency model: async intake, threaded sync Kubernetes client | Accepted |
+| [0005](0005-quarantine-under-additive-networkpolicy.md) | Quarantine under additive NetworkPolicy | Accepted |
 | [0006](0006-container-base-image.md) | Container base image for the responder | Proposed |
 
-`Accepted` items come straight from the project brief. `Proposed` items wait for the owner's approval (see [../risks-and-open-questions.md](../risks-and-open-questions.md) section 3).
+ADR-0001 and ADR-0003 come straight from the project brief. ADR-0002, 0004 and 0005 were approved by the owner on 2026-11-21. `Proposed` items still wait on a decision or a verification (see [../risks-and-open-questions.md](../risks-and-open-questions.md) section 3).
 
 ## Template
 

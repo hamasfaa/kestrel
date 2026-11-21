@@ -4,7 +4,7 @@ Kestrel detects malicious behavior inside Kubernetes containers with Falco and a
 
 ## Status
 
-All documents are **v0.1 drafts** written before any code exists. Anything marked `VERIFY` is a technical claim that must be checked against the installed version (`helm show values`, `kubectl explain`, the Falco rules file, library docs) before it is relied on. Anything marked `DECISION` is waiting on the project owner. Both are collected in [risks-and-open-questions.md](risks-and-open-questions.md).
+All documents are **v0.1 drafts** written before any code exists. Anything marked `VERIFY` is a technical claim that must be checked against the installed version (`helm show values`, `kubectl explain`, the Falco rules file, library docs) before it is relied on. Owner decisions (`DECISION`) are recorded in the decision log. Both are collected in [risks-and-open-questions.md](risks-and-open-questions.md).
 
 ## Reading order
 

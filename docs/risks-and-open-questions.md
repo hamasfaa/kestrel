@@ -22,6 +22,8 @@ Likelihood and impact: L (low), M (medium), H (high).
 | R-12 | Falco rule names or priorities change between 0.45.x patch releases. | L | M | Policy matches on names; scenario tests fail loudly; pin chart version. | Mitigated by design |
 | R-13 | Discord rate limits during `make attack-all`. | M | L | Retry once, aggregate rate-limited notices. | Mitigated by design |
 | R-14 | Time sink: polishing observability before the responder works. | M | M | Order of work is the owner's call; flagged here as a scope risk. | Open |
+| R-15 | Host has 32.8 GB free on C: (only drive). VM disk, container images and Prometheus/Loki data can fill it. | M | H | Free space to at least 50 GB before S0-02; thin-provisioned 40 GB VM disk; short retention. | Open |
+| R-16 | Host has 15.7 GB RAM; an 8 GB VM leaves about 7.7 GB for Windows, IDE and browser. | M | M | Close heavy apps during lab runs; if the host swaps, lower the VM to 7 GB and trim the observability stack first. | Open |
 
 ## 2. Items to verify (VERIFY)
 
@@ -44,11 +46,22 @@ Each must be checked against the pinned version with the stated method before th
 | V-13 | `pip-audit` invocation against a `uv` lockfile. | pip-audit and uv docs | CI |
 | V-14 | Responder egress path to API server under kube-router. | Lab test | responder NetworkPolicy |
 
-## 3. Decisions needed from the project owner (DECISION)
+## 3. Decisions from the project owner (DECISION)
+
+### Decision log
+
+| Date | Items | Outcome |
+|---|---|---|
+| 2026-11-21 | D-01 | VMware Workstation, Ubuntu 24.04 server VM, 4 vCPU / 8 GB. |
+| 2026-11-21 | D-02 | GitHub user `hamasfaa`, repo `github.com/hamasfaa/kestrel`, image `ghcr.io/hamasfaa/kestrel-responder`. |
+| 2026-11-21 | D-03 to D-11 | Recommendations below accepted as written. ADR-0002, ADR-0004 and ADR-0005 moved to Accepted. |
+| 2026-11-21 | D-12 | Direction accepted (ADR-0006 rule: distroless if Python 3.12 or newer is available, else hardened slim). Final pick waits on V-12 in S0-05. |
+
+### Original options
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
-| D-01 | Host OS and hypervisor for the lab VM (brief placeholder). | Windows 11 host detected in this workspace. Hyper-V, VirtualBox, VMware Workstation, or WSL2 (not recommended: Falco needs a real VM kernel with BTF). | Hyper-V or VirtualBox with Ubuntu 24.04 server. |
+| D-01 | Host OS and hypervisor for the lab VM (brief placeholder). | Host checked on 2026-11-21: Windows 11 Home (no Hyper-V Manager on Home edition), i5-12500H 12C/16T, 15.7 GB RAM, Windows hypervisor already active (VBS/WSL platform), VirtualBox 7.1.6 and VMware Workstation installed. Options: VMware Workstation or VirtualBox. WSL2 not recommended (Falco needs a full VM kernel with BTF; WSL kernel differs). | VMware Workstation or VirtualBox, Ubuntu 24.04 server, 4 vCPU / 8 GB. Both run on top of the active Windows hypervisor, so performance is lower than native VT-x; measure in Sprint 0. |
 | D-02 | GitHub username for repo, GHCR path and Cosign identity. | | Needed before writing CI. |
 | D-03 | Prometheus packaging. | kube-prometheus-stack (Alertmanager off) vs standalone Prometheus + Grafana. | kube-prometheus-stack, measure memory, fall back if over budget. |
 | D-04 | Responder deployment packaging. | Helm chart vs Kustomize. | Helm chart (RoleBinding per target namespace from a list). |

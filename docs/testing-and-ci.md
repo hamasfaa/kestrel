@@ -86,15 +86,15 @@ Workflow `ci.yml` on pull requests and pushes to `main`. Default `permissions: c
 | `scan` | Trivy image scan, `--severity CRITICAL --exit-code 1`; also `--severity HIGH` report-only | `security-events: write` if uploading SARIF |
 | `sbom` | Generate SBOM (CycloneDX or SPDX) for the image, upload as artifact | none |
 | `e2e` | kind cluster, install chart, `pytest -m e2e` | none |
-| `publish` (main only, after all above) | Push to `ghcr.io/<owner>/kestrel-responder` by digest, `cosign sign` keyless, `cosign attest` the SBOM | `packages: write`, `id-token: write` |
+| `publish` (main only, after all above) | Push to `ghcr.io/hamasfaa/kestrel-responder` by digest, `cosign sign` keyless, `cosign attest` the SBOM | `packages: write`, `id-token: write` |
 
 Release workflow (tags `v*`): same as `publish` plus a GitHub Release with the SBOM and the Helm chart package.
 
 Verification command documented in the README:
 
 ```bash
-cosign verify ghcr.io/<owner>/kestrel-responder@<digest> \
-  --certificate-identity-regexp 'https://github.com/<owner>/kestrel/.github/workflows/.+' \
+cosign verify ghcr.io/hamasfaa/kestrel-responder@<digest> \
+  --certificate-identity-regexp 'https://github.com/hamasfaa/kestrel/.github/workflows/.+' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

@@ -1,6 +1,6 @@
 # ADR-0004: Concurrency model, async intake with threaded sync Kubernetes client
 
-- Status: Proposed
+- Status: Accepted (2026-11-21, owner approval, see decision log in ../risks-and-open-questions.md)
 - Date: 2026-11-21
 - Related: FR-ING-01, FR-ING-05, FR-SAF-01, FR-SAF-05
 

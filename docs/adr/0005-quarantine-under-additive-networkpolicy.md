@@ -1,6 +1,6 @@
 # ADR-0005: Quarantine under additive NetworkPolicy
 
-- Status: Proposed
+- Status: Accepted (2026-11-21, owner approval, see decision log in ../risks-and-open-questions.md)
 - Date: 2026-11-21
 - Related: FR-ACT-03, FR-ACT-08, R-01, R-07
 
