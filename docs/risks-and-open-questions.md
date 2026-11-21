@@ -10,7 +10,7 @@ Likelihood and impact: L (low), M (medium), H (high).
 |---|---|---|---|---|---|
 | R-01 | Established reverse shell survives isolation on kube-router (conntrack accepts ESTABLISHED before policy chains). | H | M | TC-ISO-02 measures it. Policy for scenario 3 includes `terminate`. Document result. | Open |
 | R-02 | "Contact K8S API Server From Container" does not fire on k3s because of how the rule identifies the API server. | M | H | Run scenario 5 early. If it does not fire, add a Kestrel override or custom rule using the service IP, and document why. | Open |
-| R-03 | Some stable rules lack `k8s.ns.name` / `k8s.pod.name` in output, so the responder ignores them. | M | H | Check each rule's output; configure Falco to append k8s fields to syscall rule output (`VERIFY` key). | Open |
+| R-03 | Some stable rules lack `k8s.ns.name` / `k8s.pod.name` in output, so the responder ignores them. | L | H | Falco 0.45 chart default `append_output: [suggested_output: true]` appends container/k8s fields to every rule (seen in spike 0001). Verified 2026-11-21: alert JSON `output_fields` carries `k8s.ns.name`, `k8s.pod.name`, `container.id` (rule *Read sensitive file untrusted*); `time` has nanosecond precision. Remaining rules checked in S1-06. | Mitigated |
 | R-04 | "Read sensitive file untrusted" has exceptions that cover the app's process tree. | L | M | Run scenario 2 early; inspect macros if silent. | Open |
 | R-05 | `/tmp` mounted as `emptyDir` or read-only root FS on the target hides drift detection. | M | H | Vulnerable-app spec forbids it (attack-scenarios section 1). | Mitigated by design |
 | R-06 | Port 4444 overlap between reverse shell (common default) and mining ports. | H | L | Reverse shell uses 9001. | Mitigated by design |
@@ -24,9 +24,10 @@ Likelihood and impact: L (low), M (medium), H (high).
 | R-14 | Time sink: polishing observability before the responder works. | M | M | Order of work is the owner's call; flagged here as a scope risk. | Open |
 | R-15 | Host has 32.8 GB free on C: (only drive). The WSL2 virtual disk grows with container images and Prometheus/Loki data, and does not shrink by itself. | M | H | Short retention; prune unused images (`k3s crictl rmi --prune`); keep at least 15 GB free on C:. Lower than with a VM (ADR-0007). | Open |
 | R-16 | Host has 15.7 GB RAM. | L | M | WSL2 capped at 6 GB in `.wslconfig` (raise to 8 GB only for benchmarks); idle lab measured at 970 Mi. Trim observability first if Windows swaps. | Mitigated by ADR-0007 |
-| R-17 | WSL2 NAT address may change after a Windows reboot, and the k3s node IP with it. | M | M | Survived `wsl --shutdown` in spike 0001. Retest after a Windows reboot. Recovery: `sudo systemctl restart k3s`; worst case uninstall and reinstall the pinned version. | Open |
+| R-17 | WSL2 NAT address may change after a Windows reboot, and the k3s node IP with it. The Windows kubeconfig points at that IP (localhost forwarding does not work with interop disabled), so it must be updated too. | M | M | Survived `wsl --shutdown` in spike 0001. Retest after a Windows reboot. Recovery: `sudo systemctl restart k3s`; worst case uninstall and reinstall the pinned version. | Open |
 | R-18 | Installing the distro's `iptables` package changes which binaries k3s uses. | L | M | Do not install it; use k3s bundled tools for inspection. | Mitigated by design |
 | R-19 | WSL2 interop and `C:` automount let a process that escapes a container reach Windows. | L | H | Disable interop and automount in `/etc/wsl.conf` before the first attack scenario (Sprint 1); choose the daily kubectl workflow at the same time. | Open |
+| R-20 | The WSL distro stops when no session is open, taking k3s down (and Falco with it) mid-work or mid-benchmark. | H | M | Keep a WSL terminal open while the lab is in use; benchmark runs check node `Ready` before starting. | Mitigated by procedure |
 
 ## 2. Items to verify (VERIFY)
 
@@ -34,10 +35,10 @@ Each must be checked against the pinned version with the stated method before th
 
 | # | Claim to verify | Method | Used in |
 |---|---|---|---|
-| V-01 | Falcosidekick webhook keys in the Falco chart: address, custom headers, minimum priority, mutual TLS. | `helm show values falcosecurity/falco --version <pin>` and Falcosidekick docs | architecture, responder-design |
-| V-02 | Falcosidekick Loki and Discord output keys. | Same | architecture |
-| V-03 | Falcosidekick UI dependency on Redis and its memory. | Chart values | architecture section 7 |
-| V-04 | Falco `append_output` (or equivalent) key and chart exposure. | Falco config reference, `helm show values` | attack-scenarios section 3 |
+| V-01 | Falcosidekick webhook keys in the Falco chart: address, custom headers, minimum priority, mutual TLS. **Closed (S1-01):** `falcosidekick.config.webhook.{address,method,customHeaders,minimumpriority,mutualtls,checkcert}` in subchart 0.14.3; secrets via `config.existingSecret` (env `WEBHOOK_*`). | `helm show values falcosecurity/falco --version <pin>` and Falcosidekick docs | architecture, responder-design |
+| V-02 | Falcosidekick Loki and Discord output keys. **Discord closed (S1-01):** `config.discord.{webhookurl,icon,minimumpriority}`, env `DISCORD_WEBHOOKURL`. Loki open (S5). | Same | architecture |
+| V-03 | Falcosidekick UI dependency on Redis and its memory. **Closed (S1-01):** `webui.redis.enabled: true` by default with a 1Gi PVC; limits set in `infra/falco/values.yaml`; real usage measured after install. | Chart values | architecture section 7 |
+| V-04 | Falco `append_output` (or equivalent) key and chart exposure. **Closed (S1-01):** `falco.append_output`, default `- suggested_output: true`. | Falco config reference, `helm show values` | attack-scenarios section 3 |
 | V-05 | Container name and rules file path inside the Falco pod. Container name `falco` confirmed (`logs -c falco` works, spike 0001); rules path still open. | `kubectl -n falco get ds falco -o yaml` | attack-scenarios section 2 |
 | V-06 | `outbound` macro present; `fd.sport` is the server port on outbound connect. | Installed `falco_rules.yaml`; Falco field docs | custom rule |
 | V-07 | Falco rule file validation command for 0.45.x. | `falco --help` in the Falco image | CI `manifests` job |

@@ -35,8 +35,8 @@ kubectl -n falco exec ds/falco -c falco -- \
 
 | Rule | Priority (installed) | Falco version |
 |---|---|---|
-| Terminal shell in container | `[REAL DATA]` | `[REAL DATA]` |
-| Read sensitive file untrusted | `[REAL DATA]` | |
+| Terminal shell in container | Notice (observed in spike 0001) | 0.45.2 |
+| Read sensitive file untrusted | Warning (observed 2026-11-21; Falco tags it `T1555`, `mitre_credential_access`) | 0.45.2 |
 | Redirect STDOUT/STDIN to Network Connection in Container | `[REAL DATA]` | |
 | Netcat Remote Code Execution in Container | `[REAL DATA]` | |
 | Drop and execute new binary in container | `[REAL DATA]` | |

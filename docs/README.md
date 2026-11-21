@@ -17,6 +17,7 @@ All documents are **v0.1 drafts** written before any code exists. Anything marke
 | [attack-scenarios.md](attack-scenarios.md) | The six attack scenarios: preconditions, steps, expected detection, expected response, test cases. | Implementer, demo author |
 | [threat-model.md](threat-model.md) | STRIDE analysis of the responder itself and the mitigations it requires. | Security reviewers |
 | [testing-and-ci.md](testing-and-ci.md) | Test strategy, MTTR benchmark method, CI pipeline and supply chain controls. | Implementer |
+| [lab-setup.md](lab-setup.md) | Project-specific steps to bring the lab up: WSL2, k3s, kubeconfig, Falco secrets and install. | Engineers |
 | [runbook.md](runbook.md) | How a SOC analyst handles a Kestrel incident. Draft until the responder exists. | SOC analysts |
 | [risks-and-open-questions.md](risks-and-open-questions.md) | Risk register, items to verify, decisions pending. | Project owner |
 | [project-plan.md](project-plan.md) | Sprints, task backlog with estimates, Definition of Done. | Project owner |
