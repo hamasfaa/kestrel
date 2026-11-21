@@ -122,8 +122,9 @@ kubectl -n attacker rollout status deploy/attacker --timeout=2m
 Check the listeners from inside the attacker pod:
 
 ```powershell
-kubectl -n attacker exec deploy/attacker -- bash -c "ss -ltn | grep -E '9001|8000|3333|4444'"
-kubectl -n attacker exec deploy/attacker -- curl -s http://localhost:8000/payload -o /tmp/p && echo downloaded
+# iproute2 (ss) is not in the image; probe the ports with nc instead
+kubectl -n attacker exec deploy/attacker -- bash -c "nc -zv -w1 127.0.0.1 9001; nc -zv -w1 127.0.0.1 3333; nc -zv -w1 127.0.0.1 4444"
+kubectl -n attacker exec deploy/attacker -- curl -s -o /dev/null -w "payload %{http_code}\n" http://localhost:8000/payload
 ```
 
-Expected: all four ports in LISTEN, and the payload downloads. Reachability from the target (`attacker.attacker.svc`) is exercised in S1-05.
+Expected: the three `nc` lines report `succeeded`, and the payload returns `200`. Reachability from the target (`attacker.attacker.svc`) is exercised in S1-05.
