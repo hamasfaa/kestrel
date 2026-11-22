@@ -14,3 +14,10 @@ class KubernetesError(Exception):
     def __init__(self, message: str, status: int | None = None) -> None:
         super().__init__(message)
         self.status = status
+
+
+class LogUnavailableError(Exception):
+    """A pod log could not be read for an expected reason (e.g. no previous container, a 400).
+
+    This is not a collection failure: `collect_evidence` records it as `not_available`.
+    """

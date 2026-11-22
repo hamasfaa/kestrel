@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # period (default 30s) so the drain finishes before the process is killed.
     shutdown_grace_seconds: float = Field(default=25.0, ge=0)
 
+    # PVC mount where collect_evidence writes. Sensitive: only the responder and the read-only
+    # reader pod mount it.
+    evidence_dir: Path = Path("/evidence")
+
     def resolved_webhook_token(self) -> str:
         if self.webhook_token_file is not None:
             return self.webhook_token_file.read_text(encoding="utf-8").strip()
