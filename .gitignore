@@ -25,8 +25,9 @@ kubeconfig*
 discord-url
 webhook-token
 
-# Forensic evidence copied off the cluster (runbook section 3)
-evidence/
+# Forensic evidence copied off the cluster (runbook section 3).
+# Anchored to the repo root so it does not swallow the src/kestrel/evidence package.
+/evidence/
 case-inc-*/
 
 # Editors and OS

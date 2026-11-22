@@ -28,13 +28,14 @@ from kubernetes.client import (
 )
 from kubernetes.client.exceptions import ApiException
 
-from kestrel.k8s.errors import KubernetesError
+from kestrel.k8s.errors import KubernetesError, LogUnavailableError
 from kestrel.selectors import LabelSelector, SelectorRequirement
 
 logger = logging.getLogger(__name__)
 
 QUARANTINE_POLICY_NAME = "kestrel-quarantine"
 QUARANTINE_LABEL = "kestrel.io/quarantine"
+_BAD_REQUEST = 400
 
 _NOT_FOUND = 404
 _ALREADY_EXISTS = 409
@@ -102,6 +103,16 @@ class NetworkPolicyGateway(Protocol):
     def ensure_quarantine_policy(self, namespace: str) -> None: ...
 
     def list_policies(self, namespace: str) -> list[NetworkPolicyInfo]: ...
+
+
+class EvidenceSource(Protocol):
+    def get_pod_manifest(self, namespace: str, name: str) -> dict[str, Any] | None: ...
+
+    def list_pod_events(self, namespace: str, pod: str, uid: str) -> list[dict[str, Any]]: ...
+
+    def read_log(
+        self, namespace: str, pod: str, container: str, *, previous: bool, limit_bytes: int
+    ) -> str: ...
 
 
 class CoreV1PodGateway:
@@ -215,6 +226,71 @@ def networkpolicy_info(np: Any) -> NetworkPolicyInfo:
         selector=LabelSelector(match_labels=match_labels, match_expressions=exprs),
         has_allow_rules=bool(np.spec.ingress) or bool(np.spec.egress),
     )
+
+
+class CoreV1EvidenceSource:
+    """Reads the pod manifest, related events and container logs for `collect_evidence`.
+
+    Returns plain dicts/strings (via the client's own serializer) so the evidence writer never sees
+    client objects. A 400 from a log read -- typically asking for a previous container that never
+    existed -- is a `LogUnavailableError`, not a collection failure.
+    """
+
+    def __init__(self, api: CoreV1Api, request_timeout: float = 30.0) -> None:
+        self._api = api
+        self._timeout = request_timeout
+
+    def get_pod_manifest(self, namespace: str, name: str) -> dict[str, Any] | None:
+        try:
+            pod = self._api.read_namespaced_pod(
+                name=name, namespace=namespace, _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            if exc.status == _NOT_FOUND:
+                return None
+            raise KubernetesError(f"read pod {namespace}/{name} failed", status=exc.status) from exc
+        result: dict[str, Any] = self._api.api_client.sanitize_for_serialization(pod)
+        return result
+
+    def list_pod_events(self, namespace: str, pod: str, uid: str) -> list[dict[str, Any]]:
+        field_selector = f"involvedObject.name={pod},involvedObject.uid={uid}"
+        try:
+            events = self._api.list_namespaced_event(
+                namespace=namespace,
+                field_selector=field_selector,
+                _request_timeout=self._timeout,
+            )
+        except ApiException as exc:
+            raise KubernetesError(
+                f"list events for {namespace}/{pod} failed", status=exc.status
+            ) from exc
+        sanitized: list[dict[str, Any]] = [
+            self._api.api_client.sanitize_for_serialization(item) for item in events.items
+        ]
+        return sanitized
+
+    def read_log(
+        self, namespace: str, pod: str, container: str, *, previous: bool, limit_bytes: int
+    ) -> str:
+        try:
+            log: str = self._api.read_namespaced_pod_log(
+                name=pod,
+                namespace=namespace,
+                container=container,
+                previous=previous,
+                limit_bytes=limit_bytes,
+                timestamps=True,
+                _request_timeout=self._timeout,
+            )
+        except ApiException as exc:
+            if exc.status == _BAD_REQUEST:
+                raise LogUnavailableError(
+                    f"log for {namespace}/{pod}/{container} (previous={previous}) unavailable"
+                ) from exc
+            raise KubernetesError(
+                f"read log {namespace}/{pod}/{container} failed", status=exc.status
+            ) from exc
+        return log
 
 
 class CoreV1EventRecorder:

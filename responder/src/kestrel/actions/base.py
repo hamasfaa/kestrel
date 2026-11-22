@@ -12,9 +12,16 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import ClassVar, Protocol
 
-from kestrel.k8s.gateways import EventRecorder, NetworkPolicyGateway, PodGateway, PodSnapshot
+from kestrel.k8s.gateways import (
+    EventRecorder,
+    EvidenceSource,
+    NetworkPolicyGateway,
+    PodGateway,
+    PodSnapshot,
+)
 from kestrel.models.incident import Incident
 from kestrel.models.policy import Defaults
 
@@ -53,8 +60,13 @@ class ActionContext:
     pod: PodSnapshot | None = None
     pod_gateway: PodGateway | None = None
     netpol_gateway: NetworkPolicyGateway | None = None
+    evidence_source: EvidenceSource | None = None
+    evidence_dir: Path | None = None
     events: EventRecorder | None = None
     clock: Callable[[], int] = time.time_ns
+    # Wall clock for the evidence collection deadline (seconds). Separate from `clock` (ns, outcome
+    # timing); injectable so the deadline is deterministic in tests.
+    evidence_clock: Callable[[], float] = time.monotonic
 
 
 class Action(Protocol):

@@ -1,7 +1,9 @@
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from kubernetes.client import (
+    ApiClient,
     V1Container,
     V1ContainerStatus,
     V1LabelSelector,
@@ -18,11 +20,12 @@ from kubernetes.client import (
 from kubernetes.client.exceptions import ApiException
 
 from kestrel.k8s.client import build_core_v1_api, build_networking_v1_api
-from kestrel.k8s.errors import KubernetesError
+from kestrel.k8s.errors import KubernetesError, LogUnavailableError
 from kestrel.k8s.gateways import (
     QUARANTINE_LABEL,
     QUARANTINE_POLICY_NAME,
     CoreV1EventRecorder,
+    CoreV1EvidenceSource,
     CoreV1NetworkPolicyGateway,
     CoreV1PodGateway,
     PodSnapshot,
@@ -414,6 +417,117 @@ def test_networkpolicy_info_reads_match_expressions() -> None:
     assert info.has_allow_rules is True
     req = info.selector.match_expressions[0]
     assert (req.key, req.operator, req.values) == ("tier", "In", ("fe", "be"))
+
+
+# --- CoreV1EvidenceSource ---------------------------------------------------
+
+
+class FakeEvidenceApi:
+    def __init__(
+        self,
+        *,
+        pod: V1Pod | None = None,
+        pod_exc: Exception | None = None,
+        events: list[Any] | None = None,
+        events_exc: Exception | None = None,
+        log_text: str = "line\n",
+        log_exc: Exception | None = None,
+    ) -> None:
+        self.api_client = ApiClient()
+        self._pod = pod
+        self._pod_exc = pod_exc
+        self._events = events or []
+        self._events_exc = events_exc
+        self._log_text = log_text
+        self._log_exc = log_exc
+        self.log_calls: list[tuple[str, bool, int]] = []
+        self.event_selectors: list[str] = []
+
+    def read_namespaced_pod(self, *, name: str, namespace: str, _request_timeout: float) -> Any:
+        if self._pod_exc is not None:
+            raise self._pod_exc
+        return self._pod
+
+    def list_namespaced_event(
+        self, *, namespace: str, field_selector: str, _request_timeout: float
+    ) -> Any:
+        self.event_selectors.append(field_selector)
+        if self._events_exc is not None:
+            raise self._events_exc
+        return SimpleNamespace(items=self._events)
+
+    def read_namespaced_pod_log(
+        self,
+        *,
+        name: str,
+        namespace: str,
+        container: str,
+        previous: bool,
+        limit_bytes: int,
+        timestamps: bool,
+        _request_timeout: float,
+    ) -> Any:
+        self.log_calls.append((container, previous, limit_bytes))
+        if self._log_exc is not None:
+            raise self._log_exc
+        return self._log_text
+
+
+def test_get_pod_manifest_sanitizes() -> None:
+    api = FakeEvidenceApi(pod=make_pod(labels={"app": "web"}))
+    manifest = CoreV1EvidenceSource(api).get_pod_manifest("vuln-app", "web-0")  # type: ignore[arg-type]
+    assert manifest is not None
+    assert manifest["metadata"]["name"] == "web-0"
+    assert manifest["metadata"]["labels"] == {"app": "web"}
+
+
+def test_get_pod_manifest_not_found_returns_none() -> None:
+    api = FakeEvidenceApi(pod_exc=ApiException(status=404, reason="Not Found"))
+    assert CoreV1EvidenceSource(api).get_pod_manifest("vuln-app", "ghost") is None  # type: ignore[arg-type]
+
+
+def test_get_pod_manifest_other_error_raises() -> None:
+    api = FakeEvidenceApi(pod_exc=ApiException(status=500, reason="boom"))
+    with pytest.raises(KubernetesError):
+        CoreV1EvidenceSource(api).get_pod_manifest("vuln-app", "web-0")  # type: ignore[arg-type]
+
+
+def test_list_pod_events_uses_uid_field_selector() -> None:
+    api = FakeEvidenceApi(events=[V1ObjectMeta(name="e1")])
+    out = CoreV1EvidenceSource(api).list_pod_events("vuln-app", "web-0", "uid-9")  # type: ignore[arg-type]
+    assert api.event_selectors == ["involvedObject.name=web-0,involvedObject.uid=uid-9"]
+    assert isinstance(out, list)
+
+
+def test_list_pod_events_error_raises() -> None:
+    api = FakeEvidenceApi(events_exc=ApiException(status=403, reason="forbidden"))
+    with pytest.raises(KubernetesError):
+        CoreV1EvidenceSource(api).list_pod_events("vuln-app", "web-0", "uid")  # type: ignore[arg-type]
+
+
+def test_read_log_passes_limit_and_previous() -> None:
+    api = FakeEvidenceApi(log_text="log body")
+    text = CoreV1EvidenceSource(api).read_log(  # type: ignore[arg-type]
+        "vuln-app", "web-0", "app", previous=False, limit_bytes=42
+    )
+    assert text == "log body"
+    assert api.log_calls == [("app", False, 42)]
+
+
+def test_read_log_400_is_log_unavailable() -> None:
+    api = FakeEvidenceApi(log_exc=ApiException(status=400, reason="previous terminated"))
+    with pytest.raises(LogUnavailableError):
+        CoreV1EvidenceSource(api).read_log(  # type: ignore[arg-type]
+            "vuln-app", "web-0", "app", previous=True, limit_bytes=10
+        )
+
+
+def test_read_log_other_error_raises_kubernetes_error() -> None:
+    api = FakeEvidenceApi(log_exc=ApiException(status=500, reason="boom"))
+    with pytest.raises(KubernetesError):
+        CoreV1EvidenceSource(api).read_log(  # type: ignore[arg-type]
+            "vuln-app", "web-0", "app", previous=False, limit_bytes=10
+        )
 
 
 def test_client_factories_are_importable() -> None:
