@@ -66,6 +66,20 @@ def test_discord_url_absent_is_none() -> None:
     assert Settings().resolved_discord_webhook_url() is None
 
 
+def test_discord_url_missing_file_falls_back_to_inline(tmp_path: Path) -> None:
+    # The Deployment sets the file path even when the optional Secret is absent, so the file may not
+    # exist; that must not crash. Here it falls back to the inline value.
+    missing = tmp_path / "does-not-exist"
+    settings = Settings(discord_webhook_url_file=missing, discord_webhook_url="https://inline")
+    assert settings.resolved_discord_webhook_url() == "https://inline"
+
+
+def test_discord_url_empty_file_is_none(tmp_path: Path) -> None:
+    f = tmp_path / "discord"
+    f.write_text("   \n")
+    assert Settings(discord_webhook_url_file=f).resolved_discord_webhook_url() is None
+
+
 @pytest.mark.anyio
 async def test_null_sink_accepts() -> None:
     data = json.loads((FIXTURES / "02-sensitive-file.json").read_text())
