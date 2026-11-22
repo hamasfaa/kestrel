@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     # reader pod mount it.
     evidence_dir: Path = Path("/evidence")
 
+    # Discord webhook for Kestrel response summaries (FR-ACT-01). Secret, so read from a file
+    # mounted from a Secret; a direct value exists mainly for tests. Absent -> notify is skipped.
+    discord_webhook_url_file: Path | None = None
+    discord_webhook_url: str | None = None
+
+    def resolved_discord_webhook_url(self) -> str | None:
+        if self.discord_webhook_url_file is not None:
+            return self.discord_webhook_url_file.read_text(encoding="utf-8").strip()
+        return self.discord_webhook_url
+
     def resolved_webhook_token(self) -> str:
         if self.webhook_token_file is not None:
             return self.webhook_token_file.read_text(encoding="utf-8").strip()

@@ -47,6 +47,25 @@ def test_settings_without_token_raises() -> None:
         Settings().resolved_webhook_token()
 
 
+def test_discord_url_from_file_is_stripped(tmp_path: Path) -> None:
+    f = tmp_path / "discord"
+    f.write_text("  https://discord.test/hook\n")
+    assert Settings(discord_webhook_url_file=f).resolved_discord_webhook_url() == (
+        "https://discord.test/hook"
+    )
+
+
+def test_discord_url_prefers_file_over_inline(tmp_path: Path) -> None:
+    f = tmp_path / "discord"
+    f.write_text("https://discord.test/from-file")
+    settings = Settings(discord_webhook_url_file=f, discord_webhook_url="https://inline")
+    assert settings.resolved_discord_webhook_url() == "https://discord.test/from-file"
+
+
+def test_discord_url_absent_is_none() -> None:
+    assert Settings().resolved_discord_webhook_url() is None
+
+
 @pytest.mark.anyio
 async def test_null_sink_accepts() -> None:
     data = json.loads((FIXTURES / "02-sensitive-file.json").read_text())
