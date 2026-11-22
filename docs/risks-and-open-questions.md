@@ -8,7 +8,7 @@ Likelihood and impact: L (low), M (medium), H (high).
 
 | ID | Risk | L | I | Mitigation / next step | Status |
 |---|---|---|---|---|---|
-| R-01 | Established reverse shell survives isolation on kube-router (conntrack accepts ESTABLISHED before policy chains). | H | M | TC-ISO-02 measures it. Policy for scenario 3 includes `terminate`. Document result. | Open |
+| R-01 | Established reverse shell survives isolation on kube-router (conntrack accepts ESTABLISHED before policy chains). | H | M | TC-ISO-02 measures it. Policy for scenario 3 includes `terminate`. Document result. | **Confirmed/mitigated (S3-08, 2026-11-22): established connections DO survive isolation on k3s v1.37.2 (TC-ISO-02); new connections are blocked both ways. Mitigation stands — scenarios 3, 4, 6 end with `terminate`. Documented in attack-scenarios.md and deploy/kestrel/README.md.** |
 | R-02 | "Contact K8S API Server From Container" does not fire on k3s. | M | H | **Closed 2026-11-21: scenario 5 fires on k3s (priority Notice, k8s fields present).** | Closed |
 | R-03 | Some stable rules lack `k8s.ns.name` / `k8s.pod.name` in output, so the responder ignores them. | L | H | Falco 0.45 chart default `append_output: [suggested_output: true]` appends container/k8s fields to every rule (seen in spike 0001). Verified 2026-11-21: all five triggered rules (scenarios 1-5) carry `k8s.ns.name`, `k8s.pod.name`, `container.id` in `output_fields`; `time` has nanosecond precision. | Closed |
 | R-04 | "Read sensitive file untrusted" has exceptions that cover the app process tree. | L | M | **Closed 2026-11-21: scenario 2 fires (priority Warning).** | Closed |
