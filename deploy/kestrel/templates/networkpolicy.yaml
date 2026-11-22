@@ -36,8 +36,16 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # TCP 443: the kube-apiserver (via its Service) and the Discord webhook. NetworkPolicy has no
-    # FQDN support, so Discord cannot be pinned by host — this is a documented limitation.
+    # The kube-apiserver. kube-router evaluates egress after Service DNAT (S3-07), so this must allow
+    # the real apiserver port (6443 on k3s), not the Service's 443.
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.apiServer.cidr }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.networkPolicy.apiServer.port }}
+    # TCP 443 for the Discord webhook. NetworkPolicy has no FQDN support, so Discord cannot be pinned
+    # by host — this is a documented limitation.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

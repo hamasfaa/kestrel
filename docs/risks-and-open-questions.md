@@ -18,7 +18,7 @@ Likelihood and impact: L (low), M (medium), H (high).
 | R-08 | 8 GB VM runs out of memory with Prometheus stack + Falco + Loki. | M | M | Budget in architecture section 7; short retention; measure after first install. | Open |
 | R-09 | kind's default CNI does not enforce NetworkPolicy in the pinned version, making isolation e2e meaningless. | M | M | `VERIFY`; fall back to Calico in kind. | Open |
 | R-10 | Distroless Python base ships an older Python than the 3.12 floor. | M | M | ADR-0006 decision. | Open |
-| R-11 | Responder egress to the API server blocked or allowed unexpectedly because policy is evaluated after DNAT. | M | M | Test in lab with responder NetworkPolicy on and off. | Open |
+| R-11 | Responder egress to the API server blocked or allowed unexpectedly because policy is evaluated after DNAT. | M | M | Test in lab with responder NetworkPolicy on and off. | **Closed (S3-07, 2026-11-22): kube-router evaluates egress _after_ DNAT; a TCP 443 rule did not reach the API server, so the policy now allows TCP 6443 (`networkPolicy.apiServer`). Verified reachable with NP on, TCP 80 still blocked. See architecture section 9.** |
 | R-12 | Falco rule names or priorities change between 0.45.x patch releases. | L | M | Policy matches on names; scenario tests fail loudly; pin chart version. | Mitigated by design |
 | R-13 | Discord rate limits during `make attack-all`. | M | L | Retry once, aggregate rate-limited notices. | Mitigated by design |
 | R-14 | Time sink: polishing observability before the responder works. | M | M | Order of work is the owner's call; flagged here as a scope risk. | Open |
@@ -48,7 +48,7 @@ Each must be checked against the pinned version with the stated method before th
 | V-11 | `read_namespaced_pod_log` supports `limit_bytes` and `previous`; error code when no previous container. | `kubernetes` client docs / live test | evidence |
 | V-12 | Latest stable CPython and wheel availability of pydantic-core and other compiled deps. **Closed 2026-11-21:** latest stable 3.15.2; distroless `python3-debian13` ships Debian 13 Python 3.13.5; `uv sync` on 3.13 resolves all wheels. | python.org, PyPI | responder |
 | V-13 | `pip-audit` invocation against a `uv` lockfile. | pip-audit and uv docs | CI |
-| V-14 | Responder egress path to API server under kube-router. | Lab test | responder NetworkPolicy |
+| V-14 | Responder egress path to API server under kube-router. **Closed 2026-11-22 (S3-07, `v1.37.2+k3s1`): kube-router evaluates egress _after_ Service DNAT, so TCP 443 does not reach the API server; the responder egress now allows TCP 6443 (`networkPolicy.apiServer`). Probe pod verified: API server reachable with NP on, TCP 80 still blocked, DNS unaffected.** | Lab test | responder NetworkPolicy |
 
 ## 3. Decisions from the project owner (DECISION)
 
