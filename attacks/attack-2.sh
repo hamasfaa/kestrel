@@ -8,4 +8,5 @@ attack() {
   inject 'cat /etc/shadow'
 }
 
-run_scenario 2 "Read sensitive file via command injection" "Read sensitive file untrusted" attack
+run_scenario 2 "Read sensitive file via command injection" "Read sensitive file untrusted" attack \
+  KestrelFlagged KestrelIsolated KestrelEvidenceCollected

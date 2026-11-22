@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from kestrel.config import Settings
-from kestrel.main import _log_only_handler, create_app
+from kestrel.main import Handler, _log_only_handler, create_app
 from kestrel.models.falco import FalcoEvent
 from kestrel.models.incident import Incident
 from kestrel.pipeline.worker import WorkerPool
@@ -28,6 +28,22 @@ async def test_lifespan_starts_and_stops_worker_pool() -> None:
         assert isinstance(pool, WorkerPool)
         assert pool.workers_alive
     assert not pool.workers_alive  # drained and stopped on shutdown
+
+
+async def test_lifespan_builds_pool_from_handler_factory() -> None:
+    built: list[bool] = []
+
+    def handler(_: Incident) -> None:  # pragma: no cover - never invoked in this test
+        pass
+
+    def factory() -> Handler:
+        built.append(True)
+        return handler
+
+    app = create_app(Settings(webhook_token="t"), handler_factory=factory)
+    async with app.router.lifespan_context(app):
+        assert built == [True]  # factory called once at startup
+        assert isinstance(app.state.sink, WorkerPool)
 
 
 async def test_lifespan_noop_when_sink_injected() -> None:

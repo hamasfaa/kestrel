@@ -49,6 +49,12 @@ class Settings(BaseSettings):
     # reader pod mount it.
     evidence_dir: Path = Path("/evidence")
 
+    # Response policy file, mounted read-only from the ConfigMap (design section 10).
+    policy_path: Path = Path("/etc/kestrel/policy.yaml")
+    # Global dry-run override. Can only force dry-run ON: effective dry-run is the OR of this, the
+    # policy default and the matched rule (no layer can turn it off when another turns it on).
+    force_dry_run: bool = False
+
     # Discord webhook for Kestrel response summaries (FR-ACT-01). Secret, so read from a file
     # mounted from a Secret; a direct value exists mainly for tests. Absent -> notify is skipped.
     discord_webhook_url_file: Path | None = None

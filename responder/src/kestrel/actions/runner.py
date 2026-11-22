@@ -33,8 +33,16 @@ class ActionRunner:
     def __init__(self, metrics: Metrics) -> None:
         self._metrics = metrics
 
-    def run(self, ctx: ActionContext, actions: Sequence[PolicyAction]) -> list[Outcome]:
-        outcomes: list[Outcome] = []
+    def run(
+        self,
+        ctx: ActionContext,
+        actions: Sequence[PolicyAction],
+        seed: Sequence[Outcome] = (),
+    ) -> list[Outcome]:
+        # `seed` are outcomes from an earlier run in the same incident (e.g. the main action list,
+        # when the processor escalates to terminate on a partial isolate). Each action sees them as
+        # prior, so dependencies like terminate -> collect_evidence still resolve.
+        outcomes: list[Outcome] = list(seed)
         for action in actions:
             outcome = ACTION_REGISTRY[action]().run(ctx, outcomes)
             outcomes.append(outcome)

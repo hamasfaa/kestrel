@@ -17,4 +17,5 @@ attack() {
 }
 
 run_scenario 3 "Reverse shell to attacker" \
-  "Redirect STDOUT/STDIN to Network Connection in Container" attack
+  "Redirect STDOUT/STDIN to Network Connection in Container" attack \
+  KestrelFlagged KestrelIsolated KestrelEvidenceCollected KestrelTerminated
