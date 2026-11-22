@@ -1,0 +1,45 @@
+{{- /*
+One Role + RoleBinding per target namespace (architecture section 6, D-08). The responder's own
+namespace gets none: it reads config from files and never acts on itself. Verbs are the minimum each
+action needs; events:list and networkpolicies:list are the approved additions (D-08).
+*/ -}}
+{{- $root := . -}}
+{{- range $ns := .Values.targetNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kestrel.name" $root }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kestrel.labels" $root | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, patch, delete]
+  - apiGroups: [""]
+    resources: [pods/log]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [events]
+    verbs: [create, list]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies]
+    verbs: [get, list, create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kestrel.name" $root }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "kestrel.labels" $root | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "kestrel.name" $root }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kestrel.name" $root }}
+    namespace: {{ include "kestrel.namespace" $root }}
+{{- end }}

@@ -1,0 +1,10 @@
+apiVersion: v2
+name: kestrel
+description: >-
+  Kestrel runtime-response responder: least-privilege RBAC per target namespace, a responder
+  NetworkPolicy, evidence PVC and ConfigMap-driven policy. Replaces the temporary S2-09 manifests.
+type: application
+version: 0.1.0
+# Tracks the responder image tag; override image.tag to pin a digest in the lab.
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"

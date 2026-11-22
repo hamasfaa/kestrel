@@ -1,0 +1,65 @@
+# Kestrel responder chart values. See deploy/kestrel/README.md.
+
+# The responder's own namespace. It is in the mandatory protected set and the responder never acts
+# here. Created by the chart with the kestrel.io/protected label; set create=false if you manage it
+# yourself (then it must carry that label).
+namespace:
+  name: kestrel
+  create: true
+
+image:
+  repository: kestrel-responder
+  # Pin a digest in the lab (e.g. "sha256:..."); tag is the fallback. imported into k3s containerd.
+  tag: dev
+  digest: ""
+  pullPolicy: Never
+
+# Namespaces the responder may act in (FR-SAF-04). One Role + RoleBinding is rendered per entry and
+# the list is passed to the app as KESTREL_TARGET_NAMESPACES. Must match both, or actions 403.
+targetNamespaces:
+  - vuln-app
+
+# Can force dry-run on globally; never off (a rule or the policy default can still force it on).
+forceDryRun: false
+
+logLevel: INFO
+queueSize: 256
+workers: 4
+
+# Secrets are created out of band by lab-setup (never in git) and mounted as files under
+# /var/run/secrets/kestrel. webhookToken is required; discord is optional (notify is skipped if the
+# Secret or its discord-url key is absent).
+secrets:
+  webhookTokenSecretName: kestrel-webhook-token
+  discordSecretName: kestrel-discord
+
+# Evidence volume (collect_evidence). k3s local-path is ReadWriteOnce; the responder is single-replica
+# (in-memory dedup/locks, RWO volume), so one claim is enough.
+evidence:
+  storageClassName: local-path
+  size: 1Gi
+
+service:
+  port: 8080
+
+# NetworkPolicy for the responder pod. Ingress is limited to the namespaces that legitimately reach
+# it; egress allows DNS and TCP 443 (the kube-apiserver via its Service, and Discord — NetworkPolicy
+# has no FQDN support, so Discord is "443 to anywhere", a documented limitation).
+networkPolicy:
+  enabled: true
+  # Namespaces allowed to reach the responder on the HTTP port, matched by the automatic
+  # kubernetes.io/metadata.name label. falco posts the webhook; monitoring scrapes /metrics.
+  ingressNamespaces:
+    - falco
+    - monitoring
+  dnsNamespace: kube-system
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+terminationGracePeriodSeconds: 30

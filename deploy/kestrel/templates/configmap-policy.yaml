@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kestrel.name" . }}-policy
+  namespace: {{ include "kestrel.namespace" . }}
+  labels:
+    {{- include "kestrel.labels" . | nindent 4 }}
+data:
+  # The policy file ships with the chart (deploy/kestrel/policy.yaml) and is mounted read-only at
+  # /etc/kestrel/policy.yaml. The Deployment checksums this ConfigMap so helm upgrade rolls the pod.
+  policy.yaml: |
+{{ .Files.Get "policy.yaml" | indent 4 }}

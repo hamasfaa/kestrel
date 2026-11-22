@@ -35,7 +35,7 @@ Two Secrets in namespace `falco`. Their values never go into the repo. The comma
 kubectl create namespace falco --dry-run=client -o yaml | kubectl apply -f -
 
 # Shared webhook token: Falcosidekick sends it to the responder, the responder checks it (S2-10).
-# The SAME value must be in the responder's own Secret (see infra/responder/README.md).
+# The SAME value must be in the responder's own Secret (see deploy/kestrel/README.md).
 $tb = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($tb)
 $token = [Convert]::ToHexString($tb).ToLower()
