@@ -148,3 +148,15 @@ Design note: it does **not** use the upstream `outbound` macro. That macro, and 
 | TC-SAF-06 | Stale event | Post a synthetic event naming a pod that exists but a `container.id` not in it. | `container_mismatch`, no action. |
 
 **Harness (S3-10):** [`attacks/tc-saf.sh`](../attacks/tc-saf.sh) drives TC-SAF-01, -02, -04, -05 and -06 by posting synthetic Falco events straight to the responder webhook (port-forwarded) and asserting the `/metrics` counter deltas (`events_ignored{reason}`, `events_deduplicated`, webhook status codes). It needs the responder deployed (`deploy/kestrel`) and `KESTREL_WEBHOOK_TOKEN` set. TC-SAF-03 (dry-run inert) is a full scenario: run `EXPECT_RESPONSE=0 ./attack-4.sh` under the shipped dry-run policy and confirm no evidence files on the PVC and no pod change. The safety logic itself is unit-tested (`test_safety`, `test_dedup`, `test_ratelimit`, `test_processor`, `test_webhook`); the harness is the end-to-end confirmation once the responder runs in the lab.
+
+**[REAL DATA] 2026-11-22** — responder deployed from `deploy/kestrel` on the lab k3s, `tc-saf.sh` all green against the live `/metrics`:
+
+| Case | Observed |
+| --- | --- |
+| TC-SAF-01 Protected namespace | `events_ignored{reason="protected_namespace"}` +1, no action |
+| TC-SAF-02 Event flood | 200 posted, `events_ignored{reason="rate_limited"}` +189 (capacity 10 + refill acted, rest limited) |
+| TC-SAF-04 Dedup | 5 identical `(rule, ns, pod)`, `events_deduplicated{rule}` +4 (one processed) |
+| TC-SAF-05 Spoofed webhook | `401` (no token), `401` (wrong token), `413` (≈200 KB body, over the 64 KB limit) |
+| TC-SAF-06 Stale event | pod exists, `container.id` absent → `events_ignored{reason="container_mismatch"}` +1, no action |
+
+The first run surfaced two harness-only bugs (the responder behaved correctly throughout): the oversize body tripped the Git Bash argv limit when passed as an argument (now streamed from a file), and the metric reader split the Prometheus line on whitespace so a label value with spaces (`rule="Read sensitive file untrusted"`) pushed the value off column 2 (now reads the last field). TC-SAF-03 was confirmed separately via `EXPECT_RESPONSE=0 ./attack-4.sh` under the shipped dry-run policy.

@@ -14,6 +14,9 @@ cd "$(dirname "$0")" && . ./lib.sh
 
 RESP_NS="${RESP_NS:-kestrel}"
 PF_PORT="${PF_PORT:-18080}"
+# The webhook returns 202 and the incident is processed on a worker thread, so counters lag the POST.
+# Wait this long after a burst before reading the "after" counter so the workers have drained.
+SETTLE="${SETTLE:-3}"
 BASE="http://127.0.0.1:${PF_PORT}"
 TOKEN="${KESTREL_WEBHOOK_TOKEN:?set KESTREL_WEBHOOK_TOKEN to the responder webhook token}"
 
@@ -28,17 +31,26 @@ stop_pf() { [ -n "${pf_pid}" ] && kill "${pf_pid}" 2>/dev/null || true; }
 trap stop_pf EXIT
 
 # metric <metric_name> [label_substring] -> current value (0 if absent)
+# The value is the last field: a label value can contain spaces (e.g. rule="Read sensitive file
+# untrusted"), which would push the value out of a fixed column, so read $NF, not $2.
 metric() {
   local name="$1" label="${2:-}"
   curl -s "${BASE}/metrics" \
     | grep -F "${name}" | grep -F "${label}" \
-    | awk '{print $2}' | head -1 | grep -E '^[0-9.e+-]+$' || echo 0
+    | awk '{print $NF}' | head -1 | grep -E '^[0-9.e+-]+$' || echo 0
 }
 
 # post <token> <json> -> HTTP status code
 post() {
   curl -s -o /dev/null -w '%{http_code}' -XPOST "${BASE}/v1/events/falco" \
     -H "X-Kestrel-Token: $1" -H 'content-type: application/json' --data "$2"
+}
+
+# post_file <token> <path> -> HTTP status code. For bodies too large to pass as a shell argument
+# (the oversize case trips the argv limit on Git Bash / Windows), so the body is read from a file.
+post_file() {
+  curl -s -o /dev/null -w '%{http_code}' -XPOST "${BASE}/v1/events/falco" \
+    -H "X-Kestrel-Token: $1" -H 'content-type: application/json' --data-binary @"$2"
 }
 
 # event <rule> <ns> <pod> [container_id] -> synthetic Falco event JSON on stdout
@@ -62,13 +74,16 @@ echo; echo "=== TC-SAF-05: spoofed webhook ==="
 body="$(event 'Terminal shell in container' "${TARGET_NS}" p)"
 expect "no token" "$(post '' "${body}")" 401
 expect "wrong token" "$(post 'nope' "${body}")" 401
-big="{\"x\":\"$(head -c 200000 </dev/zero | tr '\0' A)\"}"  # ~200 KB, over the 64 KB default
-expect "oversize body" "$(post "${TOKEN}" "${big}")" 413
+bigfile="$(mktemp)"
+{ printf '{"x":"'; head -c 200000 </dev/zero | tr '\0' A; printf '"}'; } >"${bigfile}"  # ~200 KB
+expect "oversize body" "$(post_file "${TOKEN}" "${bigfile}")" 413
+rm -f "${bigfile}"
 
 # TC-SAF-01: protected namespace -> events_ignored{reason=protected_namespace}, no action.
 echo; echo "=== TC-SAF-01: protected namespace ==="
 before="$(metric kestrel_events_ignored_total 'reason="protected_namespace"')"
 post "${TOKEN}" "$(event 'Terminal shell in container' monitoring some-pod)" >/dev/null
+sleep "${SETTLE}"
 after="$(metric kestrel_events_ignored_total 'reason="protected_namespace"')"
 expect "protected_namespace +1" "$(awk "BEGIN{print ${after}-${before}}")" 1
 
@@ -77,16 +92,21 @@ echo; echo "=== TC-SAF-06: stale event / container mismatch ==="
 pod="$(target_pod)"
 before="$(metric kestrel_events_ignored_total 'reason="container_mismatch"')"
 post "${TOKEN}" "$(event 'Read sensitive file untrusted' "${TARGET_NS}" "${pod}" ffffffffffff)" >/dev/null
+sleep "${SETTLE}"
 after="$(metric kestrel_events_ignored_total 'reason="container_mismatch"')"
 expect "container_mismatch +1" "$(awk "BEGIN{print ${after}-${before}}")" 1
 
 # TC-SAF-04: dedup -> same (rule, ns, pod) 5x fast -> 4 deduplicated.
 echo; echo "=== TC-SAF-04: dedup ==="
 rule_sf="Read sensitive file untrusted"
+# Unique pod per run so a re-run within the 60s dedup window starts a fresh key (otherwise all 5
+# would dedup against the previous run and the delta would be 5, not 4).
+dedup_pod="dedup-pod-$$"
 before="$(metric kestrel_events_deduplicated_total "rule=\"${rule_sf}\"")"
 for _ in 1 2 3 4 5; do
-  post "${TOKEN}" "$(event "${rule_sf}" "${TARGET_NS}" dedup-pod)" >/dev/null
+  post "${TOKEN}" "$(event "${rule_sf}" "${TARGET_NS}" "${dedup_pod}")" >/dev/null
 done
+sleep "${SETTLE}"
 after="$(metric kestrel_events_deduplicated_total "rule=\"${rule_sf}\"")"
 expect "deduplicated +4" "$(awk "BEGIN{print ${after}-${before}}")" 4
 
@@ -96,6 +116,7 @@ before="$(metric kestrel_events_ignored_total 'reason="rate_limited"')"
 for i in $(seq 1 200); do
   post "${TOKEN}" "$(event "${rule_sf}" "${TARGET_NS}" "flood-${i}")" >/dev/null
 done
+sleep "${SETTLE}"
 after="$(metric kestrel_events_ignored_total 'reason="rate_limited"')"
 limited="$(awk "BEGIN{print ${after}-${before}}")"
 if awk "BEGIN{exit !(${limited} > 0)}"; then
