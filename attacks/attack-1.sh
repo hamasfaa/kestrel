@@ -33,4 +33,5 @@ attack() {
   done
 }
 
-run_scenario 1 "Interactive shell in container" "${RULE}" attack
+run_scenario 1 "Interactive shell in container" "${RULE}" attack \
+  KestrelFlagged

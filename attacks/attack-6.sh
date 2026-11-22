@@ -15,4 +15,5 @@ attack() {
 }
 
 run_scenario 6 "Outbound connection to mining pool port" \
-  "Kestrel Outbound Connection to Mining Pool Port" attack
+  "Kestrel Outbound Connection to Mining Pool Port" attack \
+  KestrelFlagged KestrelIsolated KestrelEvidenceCollected KestrelTerminated

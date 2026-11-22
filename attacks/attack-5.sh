@@ -11,4 +11,5 @@ attack() {
   inject 'TOKEN=$(cat /var/run/secrets/kubernetes.io/serviceaccount/token); curl -sk -H "Authorization: Bearer $TOKEN" https://kubernetes.default.svc/api/v1/namespaces/vuln-app/pods'
 }
 
-run_scenario 5 "Kubernetes API recon with SA token" "Contact K8S API Server From Container" attack
+run_scenario 5 "Kubernetes API recon with SA token" "Contact K8S API Server From Container" attack \
+  KestrelFlagged KestrelIsolated KestrelEvidenceCollected

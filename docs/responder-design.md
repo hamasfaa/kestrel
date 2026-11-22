@@ -217,7 +217,7 @@ Layout on the PVC (mounted at `/evidence`):
 
 | Safeguard | Implementation | Notes |
 |---|---|---|
-| Deduplication | Key `(rule, namespace, pod)`. `dict[key, first_seen_monotonic]` behind a `threading.Lock`; expired entries swept on access and by a periodic task. Window from policy `defaults.dedupWindow`. | Runs in the HTTP handler so duplicates never enter the queue. |
+| Deduplication | Key `(rule, namespace, pod)`. `dict[key, first_seen_monotonic]` behind a `threading.Lock`; expired entries swept on access and by a periodic task. Window from policy `defaults.dedupWindow`. | Runs as the first step of the worker `Processor` (S3-09), before any namespace/policy check or action, so duplicates are dropped and counted (`kestrel_events_deduplicated_total`) without acting. |
 | Rate limit | Token bucket, defaults capacity 10, refill 10 per minute. Consumed per incident at step 4. | Rate-limited incidents get audit and metric only. A single Discord message per minute reports the count of rate-limited incidents. |
 | Protected namespaces | Hardcoded floor + policy list, checked first. | Also no RBAC in those namespaces. |
 | Target allowlist | `KESTREL_TARGET_NAMESPACES` must match the Helm value that renders RoleBindings. | Mismatch shows as `403` audit failures; startup logs both lists. |
