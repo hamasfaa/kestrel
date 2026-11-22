@@ -1,6 +1,6 @@
 # Runbook: Handling a Kestrel Incident
 
-Version 0.1 (**draft**: written before the responder exists; every command is re-run and corrected against the real implementation before v1.0).
+Version 0.2. Sections 2 and 3 were walked against the live responder on 2026-11-22 (k3s v1.37.2) and their commands corrected; the remaining sections are re-run and corrected against the real implementation before v1.0.
 
 Audience: SOC analyst on call. Assumes `kubectl` access to the lab cluster with read rights on `vuln-app` and `kestrel`.
 
@@ -27,7 +27,7 @@ kubectl -n "$NS" get pods -l kestrel.io/quarantine=true -o yaml | grep -A6 'anno
 kubectl -n kestrel logs deploy/kestrel-responder | jq -c "select(.log_type==\"audit\" and .incident_id==\"$INC\")"
 ```
 
-`VERIFY` that `reportingComponent` is a supported field selector for core Events on the installed version; fall back to `--field-selector reason=KestrelIsolated` (and other reasons) if not.
+[REAL DATA] 2026-11-22: `reportingComponent=kestrel-responder` is a supported field selector on k3s v1.37.2 and returns the Kestrel Events (`KestrelFlagged`, `KestrelEvidenceCollected`, and the others). The flagged-pod selector (`-l kestrel.io/flagged=true`) also works. If a future cluster rejects the field selector, fall back to `--field-selector reason=KestrelIsolated` (and the other reasons).
 
 ## 3. Read and verify evidence
 
@@ -42,10 +42,13 @@ Inside the reader:
 
 ```sh
 cd /evidence/vuln-app/<pod>/<incident-id>
+ls -la                       # MANIFEST.sha256 collection.json falco-event.json events.json pod.json logs/
 cat collection.json          # what was collected, what was truncated, errors
 sha256sum -c MANIFEST.sha256 # every line must say OK
 sha256sum MANIFEST.sha256    # must equal the digest from Discord and the pod annotation
 ```
+
+[REAL DATA] 2026-11-22: a live collection produced `MANIFEST.sha256`, `collection.json`, `falco-event.json`, `events.json`, `pod.json` and `logs/` (`app.log`, `app.previous.log`); `sha256sum -c` reported `OK` on every line and `sha256sum MANIFEST.sha256` matched the digest in the responder's audit record. Files are mode `0440` owned by uid/gid `65532`, which is why the reader runs as that user.
 
 If any check fails, treat the evidence as tampered: stop, preserve the volume, escalate.
 

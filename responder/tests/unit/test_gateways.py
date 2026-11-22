@@ -260,6 +260,8 @@ def test_event_recorder_creates_event_on_pod() -> None:
     assert event.involved_object.uid == "uid-123"
     assert event.involved_object.kind == "Pod"
     assert event.reporting_component == "kestrel-responder"
+    # action is required alongside event_time, or the apiserver rejects the Event with 422.
+    assert event.action == "KestrelFlagged"
 
 
 def test_event_recorder_warning_type() -> None:
