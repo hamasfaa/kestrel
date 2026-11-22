@@ -101,6 +101,9 @@ class FakePodGateway:
     ) -> None:  # pragma: no cover
         raise NotImplementedError
 
+    def delete_pod(self, namespace: str, name: str, uid: str) -> None:  # pragma: no cover
+        raise NotImplementedError
+
 
 class FakeEvents:
     def __init__(self) -> None:

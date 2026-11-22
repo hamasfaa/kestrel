@@ -82,6 +82,7 @@ class FakeApi:
         self._exc = exc
         self.calls: list[tuple[str, str, float]] = []
         self.patches: list[tuple[str, str, Any]] = []
+        self.deletes: list[tuple[str, str, Any]] = []
         self.events: list[Any] = []
 
     def read_namespaced_pod(self, *, name: str, namespace: str, _request_timeout: float) -> Any:
@@ -94,6 +95,14 @@ class FakeApi:
         self, *, name: str, namespace: str, body: Any, _request_timeout: float
     ) -> Any:
         self.patches.append((name, namespace, body))
+        if self._exc is not None:
+            raise self._exc
+        return self._pod
+
+    def delete_namespaced_pod(
+        self, *, name: str, namespace: str, body: Any, _request_timeout: float
+    ) -> Any:
+        self.deletes.append((name, namespace, body))
         if self._exc is not None:
             raise self._exc
         return self._pod
@@ -280,6 +289,23 @@ def test_json_patch_pod_error_raises() -> None:
     with pytest.raises(KubernetesError) as excinfo:
         gateway.json_patch_pod("vuln-app", "web-0", [])
     assert excinfo.value.status == 422
+
+
+def test_delete_pod_sends_uid_precondition() -> None:
+    api = FakeApi(pod=make_pod())
+    gateway = CoreV1PodGateway(api, request_timeout=6.0)  # type: ignore[arg-type]
+    gateway.delete_pod("vuln-app", "web-0", "uid-123")
+    name, namespace, body = api.deletes[0]
+    assert (name, namespace) == ("web-0", "vuln-app")
+    assert body.preconditions.uid == "uid-123"  # the recorded UID pins the delete
+
+
+def test_delete_pod_error_raises_domain_error() -> None:
+    api = FakeApi(exc=ApiException(status=409, reason="conflict"))
+    gateway = CoreV1PodGateway(api)  # type: ignore[arg-type]
+    with pytest.raises(KubernetesError) as excinfo:
+        gateway.delete_pod("vuln-app", "web-0", "uid-123")
+    assert excinfo.value.status == 409
 
 
 # --- CoreV1NetworkPolicyGateway ---------------------------------------------
