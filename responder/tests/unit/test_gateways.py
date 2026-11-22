@@ -4,6 +4,12 @@ import pytest
 from kubernetes.client import (
     V1Container,
     V1ContainerStatus,
+    V1LabelSelector,
+    V1LabelSelectorRequirement,
+    V1NetworkPolicy,
+    V1NetworkPolicyIngressRule,
+    V1NetworkPolicyList,
+    V1NetworkPolicySpec,
     V1ObjectMeta,
     V1Pod,
     V1PodSpec,
@@ -11,13 +17,17 @@ from kubernetes.client import (
 )
 from kubernetes.client.exceptions import ApiException
 
-from kestrel.k8s.client import build_core_v1_api
+from kestrel.k8s.client import build_core_v1_api, build_networking_v1_api
 from kestrel.k8s.errors import KubernetesError
 from kestrel.k8s.gateways import (
+    QUARANTINE_LABEL,
+    QUARANTINE_POLICY_NAME,
     CoreV1EventRecorder,
+    CoreV1NetworkPolicyGateway,
     CoreV1PodGateway,
     PodSnapshot,
     container_id_matches,
+    networkpolicy_info,
     parse_container_id,
     snapshot_from_pod,
 )
@@ -253,6 +263,157 @@ def test_event_recorder_swallows_api_errors() -> None:
     assert api.events == []
 
 
-def test_client_factory_is_importable() -> None:
+def test_json_patch_pod_sends_list_body() -> None:
+    api = FakeApi(pod=make_pod())
+    gateway = CoreV1PodGateway(api)  # type: ignore[arg-type]
+    ops = [{"op": "test", "path": "/metadata/uid", "value": "uid-123"}]
+    gateway.json_patch_pod("vuln-app", "web-0", ops)
+    assert api.patches == [("web-0", "vuln-app", ops)]
+
+
+def test_json_patch_pod_error_raises() -> None:
+    api = FakeApi(exc=ApiException(status=422, reason="test failed"))
+    gateway = CoreV1PodGateway(api)  # type: ignore[arg-type]
+    with pytest.raises(KubernetesError) as excinfo:
+        gateway.json_patch_pod("vuln-app", "web-0", [])
+    assert excinfo.value.status == 422
+
+
+# --- CoreV1NetworkPolicyGateway ---------------------------------------------
+
+
+class FakeNetApi:
+    def __init__(
+        self,
+        *,
+        read_exc: Exception | None = None,
+        create_exc: Exception | None = None,
+        policies: list[V1NetworkPolicy] | None = None,
+    ) -> None:
+        self.read_exc = read_exc
+        self.create_exc = create_exc
+        self.policies = policies or []
+        self.created: list[V1NetworkPolicy] = []
+        self.listed = False
+
+    def read_namespaced_network_policy(
+        self, *, name: str, namespace: str, _request_timeout: float
+    ) -> Any:
+        if self.read_exc is not None:
+            raise self.read_exc
+        return V1NetworkPolicy(metadata=V1ObjectMeta(name=name))
+
+    def create_namespaced_network_policy(
+        self, *, namespace: str, body: V1NetworkPolicy, _request_timeout: float
+    ) -> Any:
+        if self.create_exc is not None:
+            raise self.create_exc
+        self.created.append(body)
+        return body
+
+    def list_namespaced_network_policy(self, *, namespace: str, _request_timeout: float) -> Any:
+        self.listed = True
+        return V1NetworkPolicyList(items=self.policies)
+
+
+def test_ensure_quarantine_noop_when_present() -> None:
+    api = FakeNetApi()  # read succeeds
+    CoreV1NetworkPolicyGateway(api).ensure_quarantine_policy("vuln-app")  # type: ignore[arg-type]
+    assert api.created == []
+
+
+def test_ensure_quarantine_creates_when_absent() -> None:
+    api = FakeNetApi(read_exc=ApiException(status=404, reason="Not Found"))
+    CoreV1NetworkPolicyGateway(api).ensure_quarantine_policy("vuln-app")  # type: ignore[arg-type]
+    assert len(api.created) == 1
+    policy = api.created[0]
+    assert policy.spec is not None and policy.metadata is not None
+    assert policy.spec.pod_selector is not None
+    assert policy.metadata.name == QUARANTINE_POLICY_NAME
+    assert policy.spec.pod_selector.match_labels == {QUARANTINE_LABEL: "true"}
+    assert policy.spec.policy_types == ["Ingress", "Egress"]
+    assert policy.spec.ingress is None and policy.spec.egress is None  # deny all
+
+
+def test_ensure_quarantine_tolerates_create_conflict() -> None:
+    api = FakeNetApi(
+        read_exc=ApiException(status=404, reason="Not Found"),
+        create_exc=ApiException(status=409, reason="AlreadyExists"),
+    )
+    # A create race must not raise.
+    CoreV1NetworkPolicyGateway(api).ensure_quarantine_policy("vuln-app")  # type: ignore[arg-type]
+
+
+def test_ensure_quarantine_read_error_raises() -> None:
+    api = FakeNetApi(read_exc=ApiException(status=500, reason="boom"))
+    with pytest.raises(KubernetesError) as excinfo:
+        CoreV1NetworkPolicyGateway(api).ensure_quarantine_policy("vuln-app")  # type: ignore[arg-type]
+    assert excinfo.value.status == 500
+
+
+def test_ensure_quarantine_create_error_raises() -> None:
+    api = FakeNetApi(
+        read_exc=ApiException(status=404, reason="Not Found"),
+        create_exc=ApiException(status=403, reason="Forbidden"),
+    )
+    with pytest.raises(KubernetesError) as excinfo:
+        CoreV1NetworkPolicyGateway(api).ensure_quarantine_policy("vuln-app")  # type: ignore[arg-type]
+    assert excinfo.value.status == 403
+
+
+def test_list_policies_error_raises() -> None:
+    api = FakeNetApi(read_exc=None)
+    api.list_namespaced_network_policy = _raise_list  # type: ignore[method-assign]
+    with pytest.raises(KubernetesError):
+        CoreV1NetworkPolicyGateway(api).list_policies("vuln-app")  # type: ignore[arg-type]
+
+
+def _raise_list(*, namespace: str, _request_timeout: float) -> Any:
+    raise ApiException(status=500, reason="boom")
+
+
+def test_list_policies_maps_to_info() -> None:
+    allow = V1NetworkPolicy(
+        metadata=V1ObjectMeta(name="allow-ingress"),
+        spec=V1NetworkPolicySpec(
+            pod_selector=V1LabelSelector(match_labels={"app": "web"}),
+            ingress=[V1NetworkPolicyIngressRule()],
+            policy_types=["Ingress"],
+        ),
+    )
+    deny = V1NetworkPolicy(
+        metadata=V1ObjectMeta(name="deny-all"),
+        spec=V1NetworkPolicySpec(pod_selector=V1LabelSelector(), policy_types=["Ingress"]),
+    )
+    api = FakeNetApi(policies=[allow, deny])
+    infos = CoreV1NetworkPolicyGateway(api).list_policies("vuln-app")  # type: ignore[arg-type]
+    by_name = {i.name: i for i in infos}
+    assert by_name["allow-ingress"].has_allow_rules is True
+    assert by_name["allow-ingress"].selector.match_labels == {"app": "web"}
+    assert by_name["deny-all"].has_allow_rules is False
+    assert by_name["deny-all"].selector.is_empty
+
+
+def test_networkpolicy_info_reads_match_expressions() -> None:
+    np = V1NetworkPolicy(
+        metadata=V1ObjectMeta(name="expr"),
+        spec=V1NetworkPolicySpec(
+            pod_selector=V1LabelSelector(
+                match_expressions=[
+                    V1LabelSelectorRequirement(key="tier", operator="In", values=["fe", "be"])
+                ]
+            ),
+            egress=[{}],
+            policy_types=["Egress"],
+        ),
+    )
+    info = networkpolicy_info(np)
+    assert info.has_allow_rules is True
+    req = info.selector.match_expressions[0]
+    assert (req.key, req.operator, req.values) == ("tier", "In", ("fe", "be"))
+
+
+def test_client_factories_are_importable() -> None:
     # Construction needs in-cluster credentials, so only confirm the factory wiring exists here.
     assert callable(build_core_v1_api)
+    assert callable(build_networking_v1_api)
