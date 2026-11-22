@@ -24,6 +24,7 @@ from kestrel.k8s.gateways import (
 )
 from kestrel.models.incident import Incident
 from kestrel.models.policy import Defaults
+from kestrel.notifier import Notifier
 
 
 class ActionResult(StrEnum):
@@ -63,6 +64,7 @@ class ActionContext:
     evidence_source: EvidenceSource | None = None
     evidence_dir: Path | None = None
     events: EventRecorder | None = None
+    notifier: Notifier | None = None
     clock: Callable[[], int] = time.time_ns
     # Wall clock for the evidence collection deadline (seconds). Separate from `clock` (ns, outcome
     # timing); injectable so the deadline is deterministic in tests.
