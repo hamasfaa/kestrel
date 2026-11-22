@@ -43,8 +43,8 @@ service:
   port: 8080
 
 # NetworkPolicy for the responder pod. Ingress is limited to the namespaces that legitimately reach
-# it; egress allows DNS and TCP 443 (the kube-apiserver via its Service, and Discord — NetworkPolicy
-# has no FQDN support, so Discord is "443 to anywhere", a documented limitation).
+# it; egress allows DNS, the kube-apiserver, and TCP 443 for Discord (NetworkPolicy has no FQDN
+# support, so Discord is "443 to anywhere", a documented limitation).
 networkPolicy:
   enabled: true
   # Namespaces allowed to reach the responder on the HTTP port, matched by the automatic
@@ -53,6 +53,13 @@ networkPolicy:
     - falco
     - monitoring
   dnsNamespace: kube-system
+  # The kube-apiserver after Service DNAT. On k3s the kubernetes Service (10.43.0.1:443) is DNATed to
+  # the node on 6443, and kube-router evaluates egress AFTER DNAT (verified S3-07, R-11/V-14), so a
+  # TCP 443 rule does not cover it: the responder needs egress to the real apiserver port. Defaults
+  # to any address on 6443; tighten cidr to the node IP (e.g. 172.24.14.172/32) if you prefer.
+  apiServer:
+    cidr: 0.0.0.0/0
+    port: 6443
 
 resources:
   requests:
