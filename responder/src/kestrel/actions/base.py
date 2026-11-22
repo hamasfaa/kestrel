@@ -1,9 +1,9 @@
 """The action contract (design section 5.1).
 
 An action takes an `ActionContext` and the outcomes of the actions before it, and returns an
-`Outcome`. In this task every action is dry-run only: it computes the exact change it would make and
-returns `DRY_RUN` without any Kubernetes or network I/O. The live write paths (and the gateways they
-need) land in Sprint 3; calling an action with `dry_run=False` raises until then.
+`Outcome`. In dry-run it computes the exact change it would make and returns `DRY_RUN` without any
+Kubernetes or network I/O. Live actions use the gateways injected on the context; these are added to
+the context as each action's live path lands across Sprint 3.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import ClassVar, Protocol
 
+from kestrel.k8s.gateways import EventRecorder, PodGateway, PodSnapshot
 from kestrel.models.incident import Incident
 from kestrel.models.policy import Defaults
 
@@ -47,6 +48,11 @@ class ActionContext:
     defaults: Defaults
     policy_rule: str
     pod_uid: str | None = None
+    # The pod snapshot and gateways are present for live actions (the processor fills them in) and
+    # may be None in dry-run, where actions touch nothing.
+    pod: PodSnapshot | None = None
+    pod_gateway: PodGateway | None = None
+    events: EventRecorder | None = None
     clock: Callable[[], int] = time.time_ns
 
 

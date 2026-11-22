@@ -14,6 +14,7 @@ from kubernetes.client.exceptions import ApiException
 from kestrel.k8s.client import build_core_v1_api
 from kestrel.k8s.errors import KubernetesError
 from kestrel.k8s.gateways import (
+    CoreV1EventRecorder,
     CoreV1PodGateway,
     PodSnapshot,
     container_id_matches,
@@ -34,6 +35,7 @@ def cstatus(name: str, cid: str | None) -> V1ContainerStatus:
 def make_pod(
     *,
     labels: dict[str, str] | None = None,
+    annotations: dict[str, str] | None = None,
     node: str | None = "node-1",
     container_ids: list[str | None] | None = None,
     init_ids: list[str | None] | None = None,
@@ -45,7 +47,13 @@ def make_pod(
         return [cstatus(f"c{i}", cid) for i, cid in enumerate(ids)]
 
     return V1Pod(
-        metadata=V1ObjectMeta(name="web-0", namespace="vuln-app", uid="uid-123", labels=labels),
+        metadata=V1ObjectMeta(
+            name="web-0",
+            namespace="vuln-app",
+            uid="uid-123",
+            labels=labels,
+            annotations=annotations,
+        ),
         spec=V1PodSpec(node_name=node, containers=[V1Container(name="app")]),
         status=V1PodStatus(
             container_statuses=to_status(container_ids),
@@ -60,12 +68,39 @@ class FakeApi:
         self._pod = pod
         self._exc = exc
         self.calls: list[tuple[str, str, float]] = []
+        self.patches: list[tuple[str, str, Any]] = []
+        self.events: list[Any] = []
 
     def read_namespaced_pod(self, *, name: str, namespace: str, _request_timeout: float) -> Any:
         self.calls.append((name, namespace, _request_timeout))
         if self._exc is not None:
             raise self._exc
         return self._pod
+
+    def patch_namespaced_pod(
+        self, *, name: str, namespace: str, body: Any, _request_timeout: float
+    ) -> Any:
+        self.patches.append((name, namespace, body))
+        if self._exc is not None:
+            raise self._exc
+        return self._pod
+
+    def create_namespaced_event(self, *, namespace: str, body: Any, _request_timeout: float) -> Any:
+        if self._exc is not None:
+            raise self._exc
+        self.events.append(body)
+        return body
+
+
+SNAP = PodSnapshot(
+    namespace="vuln-app",
+    name="web-0",
+    uid="uid-123",
+    node_name="node-1",
+    labels={},
+    annotations={},
+    container_ids=frozenset(),
+)
 
 
 # --- parse_container_id -----------------------------------------------------
@@ -116,6 +151,7 @@ def test_no_match_against_empty_pod() -> None:
 def test_snapshot_collects_all_container_groups() -> None:
     pod = make_pod(
         labels={"app": "web"},
+        annotations={"kestrel.io/incident-id": "inc-0"},
         container_ids=[f"containerd://{FULL_A}"],
         init_ids=[f"containerd://{FULL_B}"],
         ephemeral_ids=[f"containerd://{'c' * 64}"],
@@ -127,6 +163,7 @@ def test_snapshot_collects_all_container_groups() -> None:
         uid="uid-123",
         node_name="node-1",
         labels={"app": "web"},
+        annotations={"kestrel.io/incident-id": "inc-0"},
         container_ids=frozenset({FULL_A, FULL_B, "c" * 64}),
     )
 
@@ -135,6 +172,7 @@ def test_snapshot_tolerates_missing_statuses_labels_and_spec() -> None:
     pod = make_pod(labels=None, node=None, container_ids=None)
     snap = snapshot_from_pod(pod)
     assert snap.labels == {}
+    assert snap.annotations == {}
     assert snap.node_name is None
     assert snap.container_ids == frozenset()
 
@@ -169,6 +207,50 @@ def test_get_pod_other_error_raises_domain_error() -> None:
     with pytest.raises(KubernetesError) as excinfo:
         gateway.get_pod("vuln-app", "web-0")
     assert excinfo.value.status == 500
+
+
+def test_patch_pod_sends_body() -> None:
+    api = FakeApi(pod=make_pod())
+    gateway = CoreV1PodGateway(api, request_timeout=4.0)  # type: ignore[arg-type]
+    patch = {"metadata": {"labels": {"kestrel.io/flagged": "true"}}}
+    gateway.patch_pod("vuln-app", "web-0", patch)
+    assert api.patches == [("web-0", "vuln-app", patch)]
+
+
+def test_patch_pod_error_raises_domain_error() -> None:
+    api = FakeApi(exc=ApiException(status=409, reason="conflict"))
+    gateway = CoreV1PodGateway(api)  # type: ignore[arg-type]
+    with pytest.raises(KubernetesError) as excinfo:
+        gateway.patch_pod("vuln-app", "web-0", {})
+    assert excinfo.value.status == 409
+
+
+# --- CoreV1EventRecorder ----------------------------------------------------
+
+
+def test_event_recorder_creates_event_on_pod() -> None:
+    api = FakeApi()
+    CoreV1EventRecorder(api).record(SNAP, "KestrelFlagged", "flagged it", warning=False)  # type: ignore[arg-type]
+    assert len(api.events) == 1
+    event = api.events[0]
+    assert event.reason == "KestrelFlagged"
+    assert event.type == "Normal"
+    assert event.involved_object.uid == "uid-123"
+    assert event.involved_object.kind == "Pod"
+    assert event.reporting_component == "kestrel-responder"
+
+
+def test_event_recorder_warning_type() -> None:
+    api = FakeApi()
+    CoreV1EventRecorder(api).record(SNAP, "KestrelTerminated", "gone", warning=True)  # type: ignore[arg-type]
+    assert api.events[0].type == "Warning"
+
+
+def test_event_recorder_swallows_api_errors() -> None:
+    api = FakeApi(exc=ApiException(status=403, reason="forbidden"))
+    # Must not raise: a failed Event never fails the action it reports on.
+    CoreV1EventRecorder(api).record(SNAP, "KestrelFlagged", "flagged it")  # type: ignore[arg-type]
+    assert api.events == []
 
 
 def test_client_factory_is_importable() -> None:

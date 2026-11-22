@@ -105,7 +105,7 @@ Goal: live, policy-driven responses for all six scenarios, deployed with least p
 
 | ID | Task | Refs | Est. |
 |---|---|---|---|
-| S3-01 | `label` action and the Kubernetes Event recorder. | FR-ACT-02, FR-AUD-02, R-07 | 2 h |
+| S3-01 | `label` action and the Kubernetes Event recorder. **Done 2026-11-22: live `label` (strategic-merge patch of `kestrel.io/flagged` + incident annotations, idempotent with a capped incident-id history; never sets the quarantine label, R-07); `CoreV1EventRecorder` emits a `KestrelFlagged` core/v1 Event on the pod and swallows API errors (FR-AUD-02); `PodSnapshot` gains annotations, `PodGateway` gains `patch_pod`, `ActionContext` gains pod/gateway/events. 214 tests, 100% coverage.** | FR-ACT-02, FR-AUD-02, R-07 | 2 h |
 | S3-02 | `isolate`: ensure quarantine NetworkPolicy, detach labels with UID test, label-selector evaluator, residual check, `onPartial`. | FR-ACT-03, ADR-0005 | 5 h |
 | S3-03 | `collect_evidence`: PVC, directory layout, atomic write, manifest, size and time limits, digest propagation. | FR-ACT-04, V-10, V-11 | 5 h |
 | S3-04 | `terminate` with UID precondition and evidence dependency. | FR-ACT-05 | 1 h |
