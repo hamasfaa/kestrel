@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kestrel.name" . }}
+  namespace: {{ include "kestrel.namespace" . }}
+  labels:
+    {{- include "kestrel.labels" . | nindent 4 }}
+spec:
+  # Single replica: dedup, rate limiting and per-pod locks are in memory and the evidence volume is
+  # ReadWriteOnce (architecture section 8). Two replicas would need a shared store and an RWX volume.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "kestrel.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "kestrel.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Roll the pod when the policy ConfigMap changes (no hot reload; design section 10).
+        checksum/policy: {{ include (print $.Template.BasePath "/configmap-policy.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "kestrel.name" . }}
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532        # distroless "nonroot" uid
+        runAsGroup: 65532
+        fsGroup: 65532          # so the non-root process can write the evidence PVC
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: responder
+          image: {{ include "kestrel.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          env:
+            - name: KESTREL_POLICY_PATH
+              value: /etc/kestrel/policy.yaml
+            - name: KESTREL_WEBHOOK_TOKEN_FILE
+              value: /var/run/secrets/kestrel/webhook-token
+            - name: KESTREL_DISCORD_WEBHOOK_URL_FILE
+              value: /var/run/secrets/kestrel/discord-url
+            - name: KESTREL_TARGET_NAMESPACES
+              value: {{ join "," .Values.targetNamespaces | quote }}
+            - name: KESTREL_EVIDENCE_DIR
+              value: /evidence
+            - name: KESTREL_FORCE_DRY_RUN
+              value: {{ .Values.forceDryRun | quote }}
+            - name: KESTREL_LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: KESTREL_QUEUE_SIZE
+              value: {{ .Values.queueSize | quote }}
+            - name: KESTREL_WORKERS
+              value: {{ .Values.workers | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          volumeMounts:
+            - name: secrets
+              mountPath: /var/run/secrets/kestrel
+              readOnly: true
+            - name: policy
+              mountPath: /etc/kestrel
+              readOnly: true
+            - name: evidence
+              mountPath: /evidence
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Secrets as files (never env), created out of band by lab-setup. The discord source is
+        # optional: notify is skipped if the Secret or its discord-url key is absent.
+        - name: secrets
+          projected:
+            sources:
+              - secret:
+                  name: {{ .Values.secrets.webhookTokenSecretName }}
+              - secret:
+                  name: {{ .Values.secrets.discordSecretName }}
+                  optional: true
+        - name: policy
+          configMap:
+            name: {{ include "kestrel.name" . }}-policy
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: {{ include "kestrel.name" . }}-evidence
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

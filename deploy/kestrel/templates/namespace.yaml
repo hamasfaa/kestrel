@@ -1,8 +1,10 @@
+{{- if .Values.namespace.create }}
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: kestrel
+  name: {{ include "kestrel.namespace" . }}
   labels:
-    app.kubernetes.io/part-of: kestrel
+    {{- include "kestrel.labels" . | nindent 4 }}
     # The responder's own namespace is in the mandatory protected set: it never acts here.
     kestrel.io/protected: "true"
+{{- end }}
