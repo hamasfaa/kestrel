@@ -9,16 +9,27 @@ enough. The gateway returns a `PodSnapshot` (a plain value) or `None` for not-fo
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
-from kubernetes.client import CoreV1Api
+from kubernetes.client import (
+    CoreV1Api,
+    CoreV1Event,
+    V1EventSource,
+    V1ObjectMeta,
+    V1ObjectReference,
+)
 from kubernetes.client.exceptions import ApiException
 
 from kestrel.k8s.errors import KubernetesError
 
+logger = logging.getLogger(__name__)
+
 _NOT_FOUND = 404
+_REPORTER = "kestrel-responder"
 
 
 @dataclass(frozen=True)
@@ -30,6 +41,7 @@ class PodSnapshot:
     uid: str
     node_name: str | None
     labels: dict[str, str]
+    annotations: dict[str, str]
     # Full container IDs (the 64-hex part), from regular, init, and ephemeral container statuses.
     container_ids: frozenset[str]
 
@@ -56,6 +68,14 @@ def container_id_matches(event_container_id: str | None, container_ids: Iterable
 class PodGateway(Protocol):
     def get_pod(self, namespace: str, name: str) -> PodSnapshot | None: ...
 
+    def patch_pod(self, namespace: str, name: str, patch: dict[str, Any]) -> None: ...
+
+
+class EventRecorder(Protocol):
+    def record(
+        self, pod: PodSnapshot, reason: str, message: str, *, warning: bool = False
+    ) -> None: ...
+
 
 class CoreV1PodGateway:
     """`PodGateway` backed by the real client. 404 becomes `None`; other failures raise."""
@@ -74,6 +94,60 @@ class CoreV1PodGateway:
                 return None
             raise KubernetesError(f"read pod {namespace}/{name} failed", status=exc.status) from exc
         return snapshot_from_pod(pod)
+
+    def patch_pod(self, namespace: str, name: str, patch: dict[str, Any]) -> None:
+        """Strategic-merge patch (labels/annotations only in practice). Raises on failure."""
+        try:
+            self._api.patch_namespaced_pod(
+                name=name, namespace=namespace, body=patch, _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            raise KubernetesError(
+                f"patch pod {namespace}/{name} failed", status=exc.status
+            ) from exc
+
+
+class CoreV1EventRecorder:
+    """Writes a core/v1 Event on the affected pod (FR-AUD-02).
+
+    Event creation must never fail the action it reports on, so an API error here is logged and
+    swallowed, not raised.
+    """
+
+    def __init__(self, api: CoreV1Api, request_timeout: float = 10.0) -> None:
+        self._api = api
+        self._timeout = request_timeout
+
+    def record(self, pod: PodSnapshot, reason: str, message: str, *, warning: bool = False) -> None:
+        now = datetime.now(UTC)
+        event = CoreV1Event(
+            metadata=V1ObjectMeta(generate_name=f"{pod.name}.kestrel.", namespace=pod.namespace),
+            involved_object=V1ObjectReference(
+                api_version="v1", kind="Pod", name=pod.name, namespace=pod.namespace, uid=pod.uid
+            ),
+            reason=reason,
+            message=message,
+            type="Warning" if warning else "Normal",
+            reporting_component=_REPORTER,
+            reporting_instance=_REPORTER,
+            source=V1EventSource(component=_REPORTER),
+            event_time=now,
+            first_timestamp=now,
+            last_timestamp=now,
+            count=1,
+        )
+        try:
+            self._api.create_namespaced_event(
+                namespace=pod.namespace, body=event, _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            logger.warning(
+                "failed to record Event %s on %s/%s: %s",
+                reason,
+                pod.namespace,
+                pod.name,
+                exc.status,
+            )
 
 
 def snapshot_from_pod(pod: Any) -> PodSnapshot:
@@ -96,5 +170,6 @@ def snapshot_from_pod(pod: Any) -> PodSnapshot:
         uid=meta.uid,
         node_name=pod.spec.node_name if pod.spec is not None else None,
         labels=dict(meta.labels or {}),
+        annotations=dict(meta.annotations or {}),
         container_ids=frozenset(ids),
     )
