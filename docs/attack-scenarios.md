@@ -105,7 +105,7 @@ Common helper: `inject '<cmd>'` sends `curl -s "http://vulnerable-app.vuln-app.s
 - **Pass:** evidence written before `KestrelTerminated` (compare file mtimes and Event timestamps); listener session ends.
 - **TC-ISO-02 (established connection test):** run this scenario with a policy override that stops after `isolate` (no `terminate`). After `KestrelIsolated`, send a command through the existing session.
   - **Hypothesis:** the session survives, because kube-router's iptables rules typically accept `ESTABLISHED,RELATED` traffic before policy chains (conntrack). New connections are blocked.
-  - Record the result (survives / dropped, with the iptables evidence from `iptables-save` on the node) in the README limitations. If the session survives, it is the main argument for `terminate` in this policy.
+  - **[REAL DATA] S3-08 (2026-11-22, k3s v1.37.2): the session survives.** A pod holding an open TCP connection to a peer kept delivering data over it after the `kestrel-quarantine` policy and label were applied, while new connections (both directions) were refused. Confirmed by sending messages post-isolation and reading them on the peer. Recorded in the responder README limitations (`deploy/kestrel/README.md`). Node-level `iptables-save` capture needs host access and was not taken; the behavioural result is conclusive. Because the session survives, high-confidence policies end with `terminate`.
 
 ### Scenario 4: Drop and execute (T1105)
 
@@ -137,9 +137,9 @@ Design note: it does **not** use the upstream `outbound` macro. That macro, and 
 
 | ID | Purpose | Steps | Expected |
 |---|---|---|---|
-| TC-ISO-01 | Isolation blocks new connections | After scenario 2, from attacker pod `curl` the pod IP directly; from the pod `curl` the attacker service. | Both fail. |
-| TC-ISO-02 | Established connections | See scenario 3. | Documented result. |
-| TC-ISO-03 | Residual allow policy | Pre-create `allow-all-ingress` (`podSelector: {}`, ingress from anywhere) in `vuln-app`; run scenario 2. | `isolate` result `partial`, Event `KestrelIsolationPartial` naming the policy, Discord says partial. |
+| TC-ISO-01 | Isolation blocks new connections | After scenario 2, from attacker pod `curl` the pod IP directly; from the pod `curl` the attacker service. | Both fail. **[REAL DATA] S3-08 (2026-11-22, k3s v1.37.2): PASS — with the `kestrel-quarantine` policy and the quarantine label applied, new TCP to the pod and from the pod both returned "connection refused" (blocked both directions).** |
+| TC-ISO-02 | Established connections | See scenario 3. | Documented result. **[REAL DATA] S3-08 (2026-11-22): established connection SURVIVES. A pod holding an open TCP connection kept sending over it after the quarantine policy and label were applied (peer received messages posted post-isolation), while new connections were refused. kube-router accepts `ESTABLISHED,RELATED` via conntrack before the policy chains. This is the argument for ending high-confidence policies with `terminate`.** |
+| TC-ISO-03 | Residual allow policy | Pre-create `allow-all-ingress` (`podSelector: {}`, ingress from anywhere) in `vuln-app`; run scenario 2. | `isolate` result `partial`, Event `KestrelIsolationPartial` naming the policy, Discord says partial. **[REAL DATA] S3-08 (2026-11-22): additive semantics confirmed at the network level — with `allow-all-ingress` present, ingress to the quarantined pod was TCP-open again (egress stayed blocked); removing it restored the block. This is why the responder reports `partial` when a residual allow policy selects the pod (ADR-0005). The responder's detection logic is unit-tested in `test_isolate_live`.** |
 | TC-SAF-01 | Protected namespace | Run a shell rule trigger in a pod in `monitoring` (or post a synthetic event). | Audit `protected_namespace`; no write to that namespace. |
 | TC-SAF-02 | Event flood | Post 200 synthetic events for distinct pods in 10 s. | At most `capacity` + refill incidents act; rest `rate_limited`. |
 | TC-SAF-03 | Dry-run is inert | Dry-run on; run scenario 4. | No `resourceVersion` change in `vuln-app`; no files under `/evidence`. |

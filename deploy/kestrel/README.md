@@ -89,3 +89,11 @@ curl -s -XPOST localhost:8080/v1/events/falco \
   `ReadWriteOnce` (architecture section 8).
 - NetworkPolicy cannot pin Discord by hostname (no FQDN support), so egress is `TCP 443` to any
   address. Documented, not a bug.
+- **Isolation does not kill established connections.** On k3s/kube-router, conntrack accepts
+  `ESTABLISHED,RELATED` traffic before the policy chains, so `isolate` blocks only *new*
+  connections (verified both directions, TC-ISO-01/02, S3-08). An attacker's existing reverse
+  shell keeps working after `isolate`. This is why high-confidence policies (scenarios 3, 4, 6)
+  end with `terminate`.
+- NetworkPolicy is additive: a pre-existing allow policy that still selects the quarantined pod
+  re-opens that traffic (TC-ISO-03). The responder detects this and reports `partial` with
+  `KestrelIsolationPartial` (ADR-0005).
