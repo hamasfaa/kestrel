@@ -19,12 +19,14 @@ from kubernetes.client import (
     CoreV1Api,
     CoreV1Event,
     NetworkingV1Api,
+    V1DeleteOptions,
     V1EventSource,
     V1LabelSelector,
     V1NetworkPolicy,
     V1NetworkPolicySpec,
     V1ObjectMeta,
     V1ObjectReference,
+    V1Preconditions,
 )
 from kubernetes.client.exceptions import ApiException
 
@@ -92,6 +94,8 @@ class PodGateway(Protocol):
 
     def json_patch_pod(self, namespace: str, name: str, ops: list[dict[str, Any]]) -> None: ...
 
+    def delete_pod(self, namespace: str, name: str, uid: str) -> None: ...
+
 
 class EventRecorder(Protocol):
     def record(
@@ -153,6 +157,24 @@ class CoreV1PodGateway:
         except ApiException as exc:
             raise KubernetesError(
                 f"json-patch pod {namespace}/{name} failed", status=exc.status
+            ) from exc
+
+    def delete_pod(self, namespace: str, name: str, uid: str) -> None:
+        """DELETE the pod pinned to ``uid``, using the pod's default grace period.
+
+        The UID precondition makes the API reject a recreated pod of the same name with ``409``.
+        Every failure (including ``404`` when the pod is already gone) raises ``KubernetesError``
+        carrying the status, which `terminate` maps: ``404`` -> ``pod_not_found``, ``409`` ->
+        ``pod_replaced`` (both ``SKIPPED``), anything else a failure.
+        """
+        body = V1DeleteOptions(preconditions=V1Preconditions(uid=uid))
+        try:
+            self._api.delete_namespaced_pod(
+                name=name, namespace=namespace, body=body, _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            raise KubernetesError(
+                f"delete pod {namespace}/{name} failed", status=exc.status
             ) from exc
 
 
