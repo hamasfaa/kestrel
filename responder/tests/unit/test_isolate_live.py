@@ -239,4 +239,6 @@ def test_dry_run_writes_nothing() -> None:
     )
     outcome = IsolateAction().run(ctx, [])
     assert outcome.result is ActionResult.DRY_RUN
-    assert pods.ops == [] and netpols.ensured == [] and events.events == []
+    assert pods.ops == []
+    assert netpols.ensured == []
+    assert events.events == []

@@ -327,12 +327,15 @@ def test_ensure_quarantine_creates_when_absent() -> None:
     CoreV1NetworkPolicyGateway(api).ensure_quarantine_policy("vuln-app")  # type: ignore[arg-type]
     assert len(api.created) == 1
     policy = api.created[0]
-    assert policy.spec is not None and policy.metadata is not None
+    assert policy.spec is not None
+    assert policy.metadata is not None
     assert policy.spec.pod_selector is not None
     assert policy.metadata.name == QUARANTINE_POLICY_NAME
     assert policy.spec.pod_selector.match_labels == {QUARANTINE_LABEL: "true"}
     assert policy.spec.policy_types == ["Ingress", "Egress"]
-    assert policy.spec.ingress is None and policy.spec.egress is None  # deny all
+    # deny all: no ingress or egress rules
+    assert policy.spec.ingress is None
+    assert policy.spec.egress is None
 
 
 def test_ensure_quarantine_tolerates_create_conflict() -> None:
