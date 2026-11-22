@@ -1,0 +1,63 @@
+# Read-only evidence reader (runbook section 3). LAB ONLY.
+#
+# Mounts the responder's evidence PVC read-only so an analyst can read and verify a collection
+# without touching the responder or the original files. The PVC is ReadWriteOnce, which still allows
+# a second pod on the SAME node (k3s is single-node), so this coexists with the running responder.
+#
+#   kubectl -n kestrel apply -f deploy/tools/evidence-reader.yaml
+#   kubectl -n kestrel exec -it evidence-reader -- sh
+#   kubectl -n kestrel delete pod evidence-reader   # when done
+#
+# Runs as uid/gid 65532 to match the responder (evidence files are mode 0440, owned by that user),
+# with a hardened, read-only container: the only writable path is an in-memory /tmp for staging.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: evidence-reader
+  namespace: kestrel
+  labels:
+    app.kubernetes.io/name: evidence-reader
+    app.kubernetes.io/part-of: kestrel
+    app.kubernetes.io/component: tooling
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: reader
+      # busybox for sh/cat/sha256sum/tar (kubectl cp). Pinned by digest.
+      image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+      command: ["sleep", "infinity"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 10m
+          memory: 16Mi
+        limits:
+          cpu: 100m
+          memory: 64Mi
+      volumeMounts:
+        - name: evidence
+          mountPath: /evidence
+          readOnly: true
+        - name: tmp
+          mountPath: /tmp
+  volumes:
+    - name: evidence
+      persistentVolumeClaim:
+        claimName: kestrel-responder-evidence
+        readOnly: true
+    - name: tmp
+      emptyDir:
+        medium: Memory
+        sizeLimit: 64Mi

@@ -336,6 +336,10 @@ class CoreV1EventRecorder:
             reason=reason,
             message=message,
             type="Warning" if warning else "Normal",
+            # `action` is required by the apiserver whenever `event_time` is set (the new-style
+            # Event path): without it create_namespaced_event is rejected 422 and no Event is
+            # written. The reason doubles as the action verb (e.g. KestrelEvidenceCollected).
+            action=reason,
             reporting_component=_REPORTER,
             reporting_instance=_REPORTER,
             source=V1EventSource(component=_REPORTER),
