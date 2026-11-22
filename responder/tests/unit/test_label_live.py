@@ -32,6 +32,11 @@ class FakePodGateway:
             raise self.error
         self.patches.append((namespace, name, patch))
 
+    def json_patch_pod(
+        self, namespace: str, name: str, ops: list[dict[str, Any]]
+    ) -> None:  # pragma: no cover
+        raise NotImplementedError
+
 
 class FakeEventRecorder:
     def __init__(self) -> None:

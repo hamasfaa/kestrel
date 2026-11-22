@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from kestrel.actions.base import Action, ActionContext, Outcome, event_time_rfc3339
+from kestrel.actions.base import Action, ActionContext, ActionResult, Outcome, event_time_rfc3339
 from kestrel.actions.collect_evidence import CollectEvidenceAction
 from kestrel.actions.isolate import IsolateAction
 from kestrel.actions.label import LabelAction
@@ -39,6 +39,8 @@ class ActionRunner:
             outcome = ACTION_REGISTRY[action]().run(ctx, outcomes)
             outcomes.append(outcome)
             self._metrics.actions.labels(action=outcome.action, result=outcome.result.value).inc()
+            if outcome.action == "isolate" and outcome.result is ActionResult.PARTIAL:
+                self._metrics.isolation_partial.inc()
             emit_audit(self._audit(ctx, outcome))
         return outcomes
 

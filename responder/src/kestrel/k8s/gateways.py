@@ -18,17 +18,26 @@ from typing import Any, Protocol
 from kubernetes.client import (
     CoreV1Api,
     CoreV1Event,
+    NetworkingV1Api,
     V1EventSource,
+    V1LabelSelector,
+    V1NetworkPolicy,
+    V1NetworkPolicySpec,
     V1ObjectMeta,
     V1ObjectReference,
 )
 from kubernetes.client.exceptions import ApiException
 
 from kestrel.k8s.errors import KubernetesError
+from kestrel.selectors import LabelSelector, SelectorRequirement
 
 logger = logging.getLogger(__name__)
 
+QUARANTINE_POLICY_NAME = "kestrel-quarantine"
+QUARANTINE_LABEL = "kestrel.io/quarantine"
+
 _NOT_FOUND = 404
+_ALREADY_EXISTS = 409
 _REPORTER = "kestrel-responder"
 
 
@@ -65,16 +74,34 @@ def container_id_matches(event_container_id: str | None, container_ids: Iterable
     return any(full.lower().startswith(needle) for full in container_ids)
 
 
+@dataclass(frozen=True)
+class NetworkPolicyInfo:
+    """What the residual check needs from a NetworkPolicy, with client objects left behind."""
+
+    name: str
+    selector: LabelSelector
+    # True when the policy has any ingress or egress rule, i.e. it can still allow traffic.
+    has_allow_rules: bool
+
+
 class PodGateway(Protocol):
     def get_pod(self, namespace: str, name: str) -> PodSnapshot | None: ...
 
     def patch_pod(self, namespace: str, name: str, patch: dict[str, Any]) -> None: ...
+
+    def json_patch_pod(self, namespace: str, name: str, ops: list[dict[str, Any]]) -> None: ...
 
 
 class EventRecorder(Protocol):
     def record(
         self, pod: PodSnapshot, reason: str, message: str, *, warning: bool = False
     ) -> None: ...
+
+
+class NetworkPolicyGateway(Protocol):
+    def ensure_quarantine_policy(self, namespace: str) -> None: ...
+
+    def list_policies(self, namespace: str) -> list[NetworkPolicyInfo]: ...
 
 
 class CoreV1PodGateway:
@@ -105,6 +132,89 @@ class CoreV1PodGateway:
             raise KubernetesError(
                 f"patch pod {namespace}/{name} failed", status=exc.status
             ) from exc
+
+    def json_patch_pod(self, namespace: str, name: str, ops: list[dict[str, Any]]) -> None:
+        """JSON Patch (RFC 6902). A list body makes the client send json-patch; raises on error."""
+        try:
+            self._api.patch_namespaced_pod(
+                name=name, namespace=namespace, body=ops, _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            raise KubernetesError(
+                f"json-patch pod {namespace}/{name} failed", status=exc.status
+            ) from exc
+
+
+class CoreV1NetworkPolicyGateway:
+    """`NetworkPolicyGateway` backed by NetworkingV1Api. Only get, create and list (ADR-0005)."""
+
+    def __init__(self, api: NetworkingV1Api, request_timeout: float = 10.0) -> None:
+        self._api = api
+        self._timeout = request_timeout
+
+    def ensure_quarantine_policy(self, namespace: str) -> None:
+        """Idempotent: present -> done; absent -> create; a create race (409) counts as present."""
+        try:
+            self._api.read_namespaced_network_policy(
+                name=QUARANTINE_POLICY_NAME, namespace=namespace, _request_timeout=self._timeout
+            )
+            return
+        except ApiException as exc:
+            if exc.status != _NOT_FOUND:
+                raise KubernetesError(
+                    f"read NetworkPolicy {QUARANTINE_POLICY_NAME} failed", status=exc.status
+                ) from exc
+        try:
+            self._api.create_namespaced_network_policy(
+                namespace=namespace, body=_quarantine_policy(), _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            if exc.status == _ALREADY_EXISTS:
+                return
+            raise KubernetesError(
+                f"create NetworkPolicy {QUARANTINE_POLICY_NAME} failed", status=exc.status
+            ) from exc
+
+    def list_policies(self, namespace: str) -> list[NetworkPolicyInfo]:
+        try:
+            resp = self._api.list_namespaced_network_policy(
+                namespace=namespace, _request_timeout=self._timeout
+            )
+        except ApiException as exc:
+            raise KubernetesError(
+                f"list NetworkPolicies in {namespace} failed", status=exc.status
+            ) from exc
+        return [networkpolicy_info(np) for np in resp.items]
+
+
+def _quarantine_policy() -> V1NetworkPolicy:
+    return V1NetworkPolicy(
+        metadata=V1ObjectMeta(
+            name=QUARANTINE_POLICY_NAME, labels={"app.kubernetes.io/managed-by": _REPORTER}
+        ),
+        spec=V1NetworkPolicySpec(
+            pod_selector=V1LabelSelector(match_labels={QUARANTINE_LABEL: "true"}),
+            policy_types=["Ingress", "Egress"],  # no ingress/egress rules => deny all
+        ),
+    )
+
+
+def networkpolicy_info(np: Any) -> NetworkPolicyInfo:
+    sel = np.spec.pod_selector
+    match_labels = dict(sel.match_labels or {}) if sel is not None else {}
+    exprs = (
+        tuple(
+            SelectorRequirement(e.key, e.operator, tuple(e.values or ()))
+            for e in (sel.match_expressions or [])
+        )
+        if sel is not None
+        else ()
+    )
+    return NetworkPolicyInfo(
+        name=np.metadata.name,
+        selector=LabelSelector(match_labels=match_labels, match_expressions=exprs),
+        has_allow_rules=bool(np.spec.ingress) or bool(np.spec.egress),
+    )
 
 
 class CoreV1EventRecorder:
