@@ -61,8 +61,12 @@ class Settings(BaseSettings):
     discord_webhook_url: str | None = None
 
     def resolved_discord_webhook_url(self) -> str | None:
-        if self.discord_webhook_url_file is not None:
-            return self.discord_webhook_url_file.read_text(encoding="utf-8").strip()
+        # The Deployment always sets the file path, but the projected Secret is optional: when the
+        # Discord Secret (or its key) is absent the file never appears. A missing or empty file
+        # means "not configured" -> fall back to the inline value (tests) or None, so notify is
+        # skipped rather than crashing startup.
+        if self.discord_webhook_url_file is not None and self.discord_webhook_url_file.exists():
+            return self.discord_webhook_url_file.read_text(encoding="utf-8").strip() or None
         return self.discord_webhook_url
 
     def resolved_webhook_token(self) -> str:
