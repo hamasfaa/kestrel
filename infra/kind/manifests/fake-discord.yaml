@@ -1,0 +1,45 @@
+# A stand-in for Discord in the e2e cluster: http-echo returns 200 to any request, so the responder's
+# notify action has a real endpoint to post to without reaching the internet. The discord-url Secret
+# points at this Service (http://fake-discord.kestrel.svc.cluster.local:5678/).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fake-discord
+  namespace: kestrel
+  labels:
+    app.kubernetes.io/name: fake-discord
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fake-discord
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fake-discord
+    spec:
+      containers:
+        - name: http-echo
+          image: hashicorp/http-echo:1.0.0@sha256:fcb75f691c8b0414d670ae570240cbf95502cc18a9ba57e982ecac589760a186
+          args: ["-text=discord-ok", "-listen=:5678"]
+          ports:
+            - name: http
+              containerPort: 5678
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fake-discord
+  namespace: kestrel
+  labels:
+    app.kubernetes.io/name: fake-discord
+spec:
+  selector:
+    app.kubernetes.io/name: fake-discord
+  ports:
+    - name: http
+      port: 5678
+      targetPort: http

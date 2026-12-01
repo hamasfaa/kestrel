@@ -31,9 +31,9 @@ Minimum cases:
 
 ## 3. E2E on kind
 
-- Cluster: kind, pinned node image. `VERIFY` that the pinned kind version's default CNI (kindnet) enforces NetworkPolicy; if not, install Calico in the e2e setup. Without enforcement, isolation tests only check objects, not traffic.
-- Setup: build responder image, `kind load docker-image`, install the Helm chart with `targetNamespaces=[e2e-target]`, policy with `dryRun: false`, a fake Discord endpoint (small HTTP echo pod) instead of Discord.
-- Target: a Deployment of `nginx` (or similar) in `e2e-target`, plus a pod in `monitoring` for the protected-namespace test.
+- Cluster: kind, node image pinned by digest in `infra/versions.env` (its Kubernetes minor matches the lab). The default CNI (kindnet) is kept: rather than always installing Calico, V-09 is resolved at test time — the isolate test probes reachability and **skips** the traffic assertion when the CNI does not enforce NetworkPolicy (object-level isolation is still asserted; traffic isolation is proven in the lab, TC-ISO/S3-08). `infra/kind/setup.sh` is the single bring-up path shared by the CI `e2e` job (helm/kind-action creates the cluster) and `make e2e` (`kind create` locally).
+- Setup (`infra/kind/`): `docker build` the responder image and `kind load` it, pre-create the `kestrel` namespace and the webhook-token/Discord Secrets, then `helm upgrade --install` with `values-e2e.yaml` (`targetNamespaces=[e2e-target]`, `networkPolicy.enabled=false`, StorageClass `standard`) and the `dryRun:false` policy via `--set-file policy=` (a new optional chart value). Fixtures: the target and monitoring Deployments, the e2e-client pod, and `http-echo` as the fake Discord endpoint.
+- Target: a busybox Deployment in `e2e-target` serving on TCP 8080 (so the isolate traffic probe has a real listener), plus a Deployment in `monitoring` for the protected-namespace test.
 - Payloads: JSON fixtures shaped like Falcosidekick output, with `container.id` filled from the live pod's `containerStatuses` at test time.
 
 | Test | Asserts |

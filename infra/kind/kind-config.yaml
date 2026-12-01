@@ -1,0 +1,9 @@
+# kind cluster for the CI e2e suite (ADR-0003). One node is enough: the responder is single-replica
+# and the evidence PVC is ReadWriteOnce. The default CNI (kindnet) is kept; whether it enforces
+# NetworkPolicy is probed at test time (V-09), and the traffic-isolation assertion skips when it does
+# not (traffic isolation is verified in the lab, TC-ISO / S3-08). The node image is pinned on the
+# command line and in infra/versions.env (KIND_NODE_IMAGE), not here, because it is a `create` flag.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane

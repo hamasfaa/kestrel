@@ -1,0 +1,37 @@
+# E2E response policy (CI kind cluster). Unlike the shipped policy this runs with dryRun: false so
+# the actions really change cluster state. Each rule maps a synthetic Falco rule name to one action
+# set, so a test can drive exactly one behaviour. `monitoring` stays protected for the protected-
+# namespace test; the responder only acts in e2e-target (the chart's targetNamespaces).
+apiVersion: kestrel.io/v1alpha1
+kind: ResponsePolicy
+
+defaults:
+  dryRun: false
+  dedupWindow: 60s
+  protectedNamespaces: [kube-system, falco, kestrel, monitoring]
+  rateLimit: { capacity: 100, refillPerMinute: 100 }
+  isolate: { detach: true, onPartial: continue }
+  evidence: { maxLogBytes: 5Mi, maxTotalBytes: 50Mi, timeout: 30s }
+
+rules:
+  - name: e2e-label
+    match: { rules: ["E2E Label"] }
+    actions: [label, notify]
+
+  - name: e2e-isolate
+    match: { rules: ["E2E Isolate"] }
+    actions: [label, isolate]
+
+  - name: e2e-evidence
+    match: { rules: ["E2E Evidence"] }
+    actions: [label, collect_evidence]
+
+  - name: e2e-terminate
+    match: { rules: ["E2E Terminate"] }
+    actions: [label, collect_evidence, terminate]
+
+  # dryRun true on this rule only: a matched event must leave the cluster unchanged.
+  - name: e2e-dryrun
+    match: { rules: ["E2E DryRun"] }
+    dryRun: true
+    actions: [label, isolate, collect_evidence]

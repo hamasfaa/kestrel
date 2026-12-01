@@ -60,6 +60,8 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106"]  # assert and test-only literal tokens
+# The e2e suite drives the cluster with kubectl/kind subprocesses by design.
+"tests/e2e/**" = ["S101", "S105", "S106", "S603", "S607"]
 
 [tool.mypy]
 python_version = "3.13"

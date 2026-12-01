@@ -1,0 +1,35 @@
+# The workload the responder acts on in the e2e suite. A Deployment (not a bare Pod) so the isolate
+# test can assert the ReplicaSet creates a replacement after the pod is detached. busybox serves a
+# tiny page on TCP 8080 (so the isolate traffic probe has a real listener to reach) and the startup
+# line it prints to stdout gives collect_evidence a non-empty app.log.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: e2e-target
+  namespace: e2e-target
+  labels:
+    app.kubernetes.io/name: e2e-target
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: e2e-target
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: e2e-target
+    spec:
+      terminationGracePeriodSeconds: 1
+      containers:
+        - name: app
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command:
+            - sh
+            - -c
+            - "echo e2e-target started; mkdir -p /www; echo ok > /www/index.html; exec httpd -f -p 8080 -h /www"
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 100m, memory: 32Mi }

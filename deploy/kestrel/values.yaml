@@ -22,6 +22,11 @@ targetNamespaces:
 # Can force dry-run on globally; never off (a rule or the policy default can still force it on).
 forceDryRun: false
 
+# Optional inline policy. Empty means use the chart's shipped policy.yaml. When set (typically via
+# `helm --set-file policy=<file>`), its contents replace policy.yaml in the ConfigMap. The e2e suite
+# uses this to install a dryRun:false policy.
+policy: ""
+
 logLevel: INFO
 queueSize: 256
 workers: 4
