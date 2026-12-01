@@ -21,12 +21,21 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "bandit>=1.8.6",
     "mypy>=2.4.1",
+    "pip-audit>=2.9.0",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261113",
 ]
+
+[tool.bandit]
+# `bandit -c pyproject.toml -r src` reads this section. We scan src only, so tests (which carry
+# intentional B-* patterns) are already out of scope; this is here so -c resolves and to hold any
+# future per-test suppressions. ruff's "S" ruleset also runs flake8-bandit; bandit is the second,
+# dedicated SAST pass required by the supply-chain controls (NFR-SUP-01).
+exclude_dirs = ["tests"]
 
 [tool.ruff]
 line-length = 100
