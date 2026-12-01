@@ -3,7 +3,7 @@
 # Prints a summary and exits non-zero if any scenario failed. Scenario 6 needs the custom rule
 # from S1-08; before that it is expected to fail.
 set -uo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 results=()
 rc=0

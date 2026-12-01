@@ -76,12 +76,12 @@ Workflow `ci.yml` on pull requests and pushes to `main`. Default `permissions: c
 
 | Job | Steps | Extra permissions |
 |---|---|---|
-| `lint` | `uv sync --frozen`, `ruff check`, `ruff format --check`, `shellcheck attacks/*.sh infra/**/*.sh` | none |
+| `lint` | `uv sync --locked`, `ruff check`, `ruff format --check` | none |
 | `typecheck` | `mypy --strict src tests` | none |
 | `test` | `pytest -m "not e2e" --cov`, upload coverage report as artifact | none |
 | `sast` | `bandit -c pyproject.toml -r src` | none |
 | `deps` | `uv export --frozen --no-dev --no-emit-project --format requirements-txt` to a file, then `pip-audit --requirement <file> --disable-pip` (audits the runtime closure only; `--no-emit-project` drops the unpublished `kestrel` package, `--disable-pip` reads the pinned, hashed export directly) | none |
-| `manifests` | `helm lint deploy/kestrel`, render and validate with `kubeconform`; Falco rule file validation in the Falco image | none |
+| `manifests` | `helm lint deploy/kestrel`; render both the default and e2e values and validate with `kubeconform -strict` (pinned image); validate the custom Falco rules with `falco --validate` against the base rules in the pinned `falcosecurity/falco:0.45.2` image; `shellcheck -x --severity=warning attacks/*.sh infra/kind/*.sh` (warning severity: real bugs fail, intentional info-level patterns like SC2086/SC1091 are allowed) | none |
 | `image` (build + scan + sbom) | `docker build` the responder image once, then Trivy scan it (`--severity CRITICAL --exit-code 1`, plus a report-only `--severity HIGH` pass) and generate an SPDX-JSON SBOM with Syft (uploaded as an artifact, `if: always()`). One job because there is no registry here; the image stays in the local daemon. Waive unfixable CVEs in a repo-root `.trivyignore`. | none (no SARIF upload) |
 | `e2e` | kind cluster, install chart, `pytest -m e2e` | none |
 | `publish` (main only, `needs` all above) | `docker/build-push-action` pushes to `ghcr.io/hamasfaa/kestrel-responder` (tags `latest` and the commit SHA); then keyless Cosign (GitHub OIDC) signs the **digest** and attests an SPDX-JSON SBOM of it (`cosign sign` / `cosign attest --type spdxjson`). | `packages: write`, `id-token: write` |

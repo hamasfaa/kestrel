@@ -106,6 +106,38 @@ jobs:
       - run: uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements.audit.txt
       - run: uv run pip-audit --requirement requirements.audit.txt --disable-pip
 
+  # manifests: static validation of the chart, the rendered Kubernetes objects, the custom Falco
+  # rules, and the shell scripts. Runs at the repo root (the workflow default cwd is responder).
+  manifests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Helm lint
+        run: cd "$GITHUB_WORKSPACE" && helm lint deploy/kestrel
+      - name: Render and validate manifests (kubeconform)
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          helm template kestrel deploy/kestrel > rendered.yaml
+          helm template kestrel deploy/kestrel \
+            -f infra/kind/values-e2e.yaml --set-file policy=infra/kind/policy-e2e.yaml > rendered-e2e.yaml
+          docker run --rm -v "$GITHUB_WORKSPACE:/work:ro" \
+            ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e \
+            -strict -summary /work/rendered.yaml /work/rendered-e2e.yaml
+      - name: Validate Falco rules
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          docker run --rm -v "$GITHUB_WORKSPACE/infra/falco/rules:/custom:ro" \
+            --entrypoint falco \
+            falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e \
+            --validate /etc/falco/falco_rules.yaml --validate /custom/kestrel_rules.yaml
+      - name: Shellcheck
+        # warning severity: fail on real bugs; the lab scripts use intentional info-level patterns
+        # (SC2086 word splitting, SC1091 dynamic source). -x follows the sourced lib.sh.
+        run: cd "$GITHUB_WORKSPACE" && shellcheck -x --severity=warning attacks/*.sh infra/kind/*.sh
+
   # build + scan + sbom run as one job so the runtime image is built once and read from the local
   # daemon by the later steps; there is no registry here (publish by digest is S4-04).
   image:
@@ -180,7 +212,7 @@ jobs:
   publish:
     runs-on: ubuntu-24.04
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, typecheck, test, sast, deps, image, e2e]
+    needs: [lint, typecheck, test, sast, deps, manifests, image, e2e]
     timeout-minutes: 20
     permissions:
       contents: read

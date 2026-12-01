@@ -10,7 +10,8 @@
 #   - KESTREL_WEBHOOK_TOKEN set to the shared webhook token,
 #   - the target pod from TARGET_NS running (for the container-id cases).
 set -uo pipefail
-cd "$(dirname "$0")" && . ./lib.sh
+cd "$(dirname "$0")" || exit 1
+. ./lib.sh
 
 RESP_NS="${RESP_NS:-kestrel}"
 PF_PORT="${PF_PORT:-18080}"
