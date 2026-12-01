@@ -84,16 +84,25 @@ Workflow `ci.yml` on pull requests and pushes to `main`. Default `permissions: c
 | `manifests` | `helm lint deploy/kestrel`, render and validate with `kubeconform`; Falco rule file validation in the Falco image | none |
 | `image` (build + scan + sbom) | `docker build` the responder image once, then Trivy scan it (`--severity CRITICAL --exit-code 1`, plus a report-only `--severity HIGH` pass) and generate an SPDX-JSON SBOM with Syft (uploaded as an artifact, `if: always()`). One job because there is no registry here; the image stays in the local daemon. Waive unfixable CVEs in a repo-root `.trivyignore`. | none (no SARIF upload) |
 | `e2e` | kind cluster, install chart, `pytest -m e2e` | none |
-| `publish` (main only, after all above) | Push to `ghcr.io/hamasfaa/kestrel-responder` by digest, `cosign sign` keyless, `cosign attest` the SBOM | `packages: write`, `id-token: write` |
+| `publish` (main only, `needs` all above) | `docker/build-push-action` pushes to `ghcr.io/hamasfaa/kestrel-responder` (tags `latest` and the commit SHA); then keyless Cosign (GitHub OIDC) signs the **digest** and attests an SPDX-JSON SBOM of it (`cosign sign` / `cosign attest --type spdxjson`). | `packages: write`, `id-token: write` |
 
 Release workflow (tags `v*`): same as `publish` plus a GitHub Release with the SBOM and the Helm chart package.
 
-Verification command documented in the README:
+Verifying a published image (keyless, GitHub OIDC). `cosign verify` resolves the tag to the digest it
+signed, so verifying `:latest` (or a commit-SHA tag) checks the signature on the current digest; pin
+`IMAGE@sha256:...` from the publish log or `docker buildx imagetools inspect` for a fixed reference.
+Verify both the signature and the SBOM attestation:
 
 ```bash
-cosign verify ghcr.io/hamasfaa/kestrel-responder@<digest> \
-  --certificate-identity-regexp 'https://github.com/hamasfaa/kestrel/.github/workflows/.+' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+IMAGE=ghcr.io/hamasfaa/kestrel-responder:latest
+IDENTITY='https://github.com/hamasfaa/kestrel/.github/workflows/.+'
+ISSUER=https://token.actions.githubusercontent.com
+
+cosign verify "$IMAGE" \
+  --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
+
+cosign verify-attestation "$IMAGE" --type spdxjson \
+  --certificate-identity-regexp "$IDENTITY" --certificate-oidc-issuer "$ISSUER"
 ```
 
 ## 6. Local developer loop
