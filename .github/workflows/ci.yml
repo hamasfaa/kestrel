@@ -69,3 +69,39 @@ jobs:
           cache-dependency-glob: responder/uv.lock
       - run: uv sync --locked
       - run: uv run pytest -m "not e2e" --cov --cov-report=term --cov-report=xml
+
+  sast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          working-directory: responder
+          enable-cache: true
+          cache-dependency-glob: responder/uv.lock
+      - run: uv sync --locked
+      - run: uv run bandit -c pyproject.toml -r src
+
+  deps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          working-directory: responder
+          enable-cache: true
+          cache-dependency-glob: responder/uv.lock
+      - run: uv sync --locked
+      # Audit only the runtime closure that ships in the image: --no-dev drops the dev group and
+      # --no-emit-project drops the unpublished `kestrel` package itself. --disable-pip makes
+      # pip-audit read the fully pinned, hashed export directly instead of resolving with pip.
+      - run: uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements.audit.txt
+      - run: uv run pip-audit --requirement requirements.audit.txt --disable-pip

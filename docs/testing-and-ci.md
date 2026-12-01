@@ -79,8 +79,8 @@ Workflow `ci.yml` on pull requests and pushes to `main`. Default `permissions: c
 | `lint` | `uv sync --frozen`, `ruff check`, `ruff format --check`, `shellcheck attacks/*.sh infra/**/*.sh` | none |
 | `typecheck` | `mypy --strict src tests` | none |
 | `test` | `pytest -m "not e2e" --cov`, upload coverage report as artifact | none |
-| `sast` | `bandit -r src -c pyproject.toml` | none |
-| `deps` | `pip-audit` against the locked requirements (`uv export --frozen --no-dev` piped to `pip-audit -r`, `VERIFY` flags) | none |
+| `sast` | `bandit -c pyproject.toml -r src` | none |
+| `deps` | `uv export --frozen --no-dev --no-emit-project --format requirements-txt` to a file, then `pip-audit --requirement <file> --disable-pip` (audits the runtime closure only; `--no-emit-project` drops the unpublished `kestrel` package, `--disable-pip` reads the pinned, hashed export directly) | none |
 | `manifests` | `helm lint deploy/kestrel`, render and validate with `kubeconform`; Falco rule file validation in the Falco image | none |
 | `build` | Buildx build of responder image (and lab images), load locally | none |
 | `scan` | Trivy image scan, `--severity CRITICAL --exit-code 1`; also `--severity HIGH` report-only | `security-events: write` if uploading SARIF |

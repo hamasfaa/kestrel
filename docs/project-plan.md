@@ -125,7 +125,7 @@ Goal: every change is checked, the image is scanned, signed and published, and e
 
 | ID | Task | Refs | Est. |
 |---|---|---|---|
-| S4-01 | `sast` (bandit) and `deps` (pip-audit) jobs. | NFR-SUP-01, V-13 | 2 h |
+| S4-01 | `sast` (bandit) and `deps` (pip-audit) jobs. **Done 2026-11-22: added `sast` (`bandit -c pyproject.toml -r src`) and `deps` jobs to `ci.yml`. `deps` audits only the runtime closure that ships in the image via `uv export --frozen --no-dev --no-emit-project` into a file, then `pip-audit --requirement <file> --disable-pip` (pinned+hashed, no pip resolution). Added `bandit` and `pip-audit` to the dev group and a `[tool.bandit]` section; the one bandit finding (B105 on the `X-Kestrel-Token` header name) is a false positive, suppressed with `# nosec B105` alongside the existing ruff `# noqa: S105`. Both jobs green; `uv.lock` updated.** | NFR-SUP-01, V-13 | 2 h |
 | S4-02 | `build`, `scan` (Trivy, fail on CRITICAL), `sbom` jobs. | NFR-SUP-01 | 2 h |
 | S4-03 | kind e2e setup (Calico if kindnet does not enforce policy), fake Discord endpoint, e2e tests from testing-and-ci section 3. | NFR-QUA-03, V-09 | 6 h |
 | S4-04 | `publish` job: push by digest to GHCR, Cosign keyless sign, SBOM attestation; document `cosign verify`. | NFR-SUP-01 | 2 h |

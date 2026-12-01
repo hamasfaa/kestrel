@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-_TOKEN_HEADER = "X-Kestrel-Token"  # noqa: S105  (header name, not a secret)
+_TOKEN_HEADER = "X-Kestrel-Token"  # noqa: S105 # nosec B105  (header name, not a secret)
 
 
 def _authenticated(request: Request, expected: str) -> bool:
