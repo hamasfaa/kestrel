@@ -13,7 +13,7 @@ Version 0.1 (draft). Implements NFR-QUA-01..03, NFR-SUP-01..03 and the measureme
 
 ## 2. Unit and component tests
 
-Coverage is reported (`pytest --cov=kestrel --cov-report=xml`). A threshold is set after the first implementation pass; the target is that every module in `actions/`, `pipeline/` and `policy/` has branch coverage of its failure paths.
+Coverage is reported (`pytest --cov --cov-report=xml`) with statement and branch coverage. The baseline reached 100% on both, so the threshold is pinned there: `[tool.coverage.report] fail_under = 100` (with `precision = 2`, so 99.99% does not round up to a passing 100) in `responder/pyproject.toml`. Every `pytest --cov` run — local and the CI `test` job — fails below it; new code must keep its failure paths covered.
 
 Minimum cases:
 

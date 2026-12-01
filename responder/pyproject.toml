@@ -89,3 +89,7 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 skip_covered = false
+# Baseline on 2026-12-01 was 100% (statements and branches). Hold it: pytest --cov fails the build
+# below this. precision = 2 keeps 99.99% from rounding up to a passing 100.
+fail_under = 100
+precision = 2
