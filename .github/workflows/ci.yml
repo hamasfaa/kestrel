@@ -105,3 +105,44 @@ jobs:
       # pip-audit read the fully pinned, hashed export directly instead of resolving with pip.
       - run: uv export --frozen --no-dev --no-emit-project --format requirements-txt > requirements.audit.txt
       - run: uv run pip-audit --requirement requirements.audit.txt --disable-pip
+
+  # build + scan + sbom run as one job so the runtime image is built once and read from the local
+  # daemon by the later steps; there is no registry here (publish by digest is S4-04).
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # build: the Dockerfile's `# syntax=` directive makes docker build use BuildKit.
+      - run: docker build -t kestrel-responder:ci .
+      # scan (gate): fail on any CRITICAL. Unfixable CVEs can be waived, with justification, in a
+      # `.trivyignore` at the repo root (Trivy reads it from the workspace, which is the cwd here).
+      - name: Trivy scan (fail on CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: kestrel-responder:ci
+          severity: CRITICAL
+          exit-code: "1"
+          format: table
+      # scan (report-only): surface HIGH without failing the build.
+      - name: Trivy scan (HIGH, report-only)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: image
+          image-ref: kestrel-responder:ci
+          severity: HIGH
+          exit-code: "0"
+          format: table
+      # sbom: run even when the scan gate failed, so a blocked image can still be triaged. Syft
+      # uploads the SBOM as a workflow artifact (SPDX JSON).
+      - name: Generate SBOM
+        if: always()
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: kestrel-responder:ci
+          format: spdx-json
+          artifact-name: kestrel-responder-sbom.spdx.json
+          upload-release-assets: false

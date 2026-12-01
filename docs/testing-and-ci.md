@@ -82,9 +82,7 @@ Workflow `ci.yml` on pull requests and pushes to `main`. Default `permissions: c
 | `sast` | `bandit -c pyproject.toml -r src` | none |
 | `deps` | `uv export --frozen --no-dev --no-emit-project --format requirements-txt` to a file, then `pip-audit --requirement <file> --disable-pip` (audits the runtime closure only; `--no-emit-project` drops the unpublished `kestrel` package, `--disable-pip` reads the pinned, hashed export directly) | none |
 | `manifests` | `helm lint deploy/kestrel`, render and validate with `kubeconform`; Falco rule file validation in the Falco image | none |
-| `build` | Buildx build of responder image (and lab images), load locally | none |
-| `scan` | Trivy image scan, `--severity CRITICAL --exit-code 1`; also `--severity HIGH` report-only | `security-events: write` if uploading SARIF |
-| `sbom` | Generate SBOM (CycloneDX or SPDX) for the image, upload as artifact | none |
+| `image` (build + scan + sbom) | `docker build` the responder image once, then Trivy scan it (`--severity CRITICAL --exit-code 1`, plus a report-only `--severity HIGH` pass) and generate an SPDX-JSON SBOM with Syft (uploaded as an artifact, `if: always()`). One job because there is no registry here; the image stays in the local daemon. Waive unfixable CVEs in a repo-root `.trivyignore`. | none (no SARIF upload) |
 | `e2e` | kind cluster, install chart, `pytest -m e2e` | none |
 | `publish` (main only, after all above) | Push to `ghcr.io/hamasfaa/kestrel-responder` by digest, `cosign sign` keyless, `cosign attest` the SBOM | `packages: write`, `id-token: write` |
 
