@@ -173,3 +173,55 @@ jobs:
       # setup.sh resolves its own paths, so the working-directory default (responder) is harmless.
       - run: bash "${GITHUB_WORKSPACE}/infra/kind/setup.sh"
       - run: uv run pytest -m e2e -v
+
+  # publish: main only, after everything above passes. Push the image to GHCR, then sign it and
+  # attest its SBOM by digest with keyless Cosign (GitHub OIDC). Verify with `cosign verify` /
+  # `cosign verify-attestation` (docs/testing-and-ci.md section 5).
+  publish:
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [lint, typecheck, test, sast, deps, image, e2e]
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless Cosign signing via GitHub OIDC
+    env:
+      IMAGE: ghcr.io/hamasfaa/kestrel-responder
+      SBOM: ${{ github.workspace }}/sbom.spdx.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: responder
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      # Sign and attest the immutable digest, never a mutable tag.
+      - name: Sign image (keyless)
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - name: Generate SBOM for the published image
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          format: spdx-json
+          output-file: ${{ env.SBOM }}
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Attest SBOM (keyless)
+        run: cosign attest --yes --type spdxjson --predicate "${SBOM}" "${IMAGE}@${DIGEST}"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
