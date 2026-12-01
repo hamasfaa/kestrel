@@ -20,7 +20,7 @@ Option 3.
 
 ## Consequences
 
-- Behavior that depends on the CNI (isolation of established connections, DNAT ordering for API server egress) is verified only in the lab. CI verifies Kubernetes objects and, if kindnet enforces policy (`VERIFY`, V-09), basic traffic blocking.
-- Two sets of cluster setup scripts: `infra/k3s/` and `tests/e2e/kind/`.
+- Behavior that depends on the CNI (isolation of established connections, DNAT ordering for API server egress) is verified only in the lab. CI verifies Kubernetes objects and, when kindnet enforces policy, basic traffic blocking: V-09 is resolved at test time (the isolate e2e test probes reachability and skips the traffic assertion when the CNI does not enforce NetworkPolicy, S4-03) rather than by always installing Calico.
+- Two sets of cluster setup: `infra/k3s/` (lab) and `infra/kind/` (CI e2e, with the pytest suite in `responder/tests/e2e/`).
 - Falco detection is tested only in the lab scenario runs. Running Falco in CI is optional and marked as such.
 - The README states this split so a reader knows which claims came from which environment.

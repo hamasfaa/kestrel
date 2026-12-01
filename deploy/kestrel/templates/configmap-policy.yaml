@@ -8,5 +8,11 @@ metadata:
 data:
   # The policy file ships with the chart (deploy/kestrel/policy.yaml) and is mounted read-only at
   # /etc/kestrel/policy.yaml. The Deployment checksums this ConfigMap so helm upgrade rolls the pod.
+  # `.Values.policy`, when set (e.g. helm --set-file policy=<file>), replaces the shipped policy;
+  # the e2e suite uses this to install a dryRun:false policy without editing the chart file.
   policy.yaml: |
+{{- if .Values.policy }}
+{{ .Values.policy | indent 4 }}
+{{- else }}
 {{ .Files.Get "policy.yaml" | indent 4 }}
+{{- end }}

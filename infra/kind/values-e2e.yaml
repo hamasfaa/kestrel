@@ -1,0 +1,32 @@
+# Helm values for the CI e2e cluster (kind). Differences from the lab defaults:
+#  - the responder namespace is pre-created by setup.sh (so the webhook-token Secret exists before
+#    the pod starts), so the chart does not create it.
+#  - the image is the locally built tag loaded with `kind load` (never pulled).
+#  - the single target namespace is e2e-target.
+#  - real actions: forceDryRun stays false and the e2e policy (--set-file) sets defaults.dryRun false.
+#  - kind's default StorageClass is `standard` (the lab's k3s uses local-path).
+#  - the responder's own ingress/egress NetworkPolicy is disabled: the harness port-forwards to the
+#    responder and the responder reaches the in-cluster fake Discord. The policy under test is the
+#    quarantine NetworkPolicy the responder CREATES, not this one.
+namespace:
+  name: kestrel
+  create: false
+
+image:
+  repository: kestrel-responder
+  tag: ci
+  digest: ""
+  pullPolicy: Never
+
+targetNamespaces:
+  - e2e-target
+
+forceDryRun: false
+logLevel: DEBUG
+
+evidence:
+  storageClassName: standard
+  size: 1Gi
+
+networkPolicy:
+  enabled: false

@@ -1,0 +1,19 @@
+# A client pod in e2e-target used by the isolate traffic probe: it tries to reach the target pod IP
+# before and after isolation. Reachability before and a failure after (when the CNI enforces policy)
+# shows the quarantine NetworkPolicy blocks traffic.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: e2e-client
+  namespace: e2e-target
+  labels:
+    app.kubernetes.io/name: e2e-client
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: client
+      image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+      command: ["sh", "-c", "exec sleep infinity"]
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { cpu: 100m, memory: 32Mi }
