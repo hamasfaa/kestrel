@@ -140,7 +140,7 @@ Goal: dashboards show alerts and responses on one timeline, and MTTR is measured
 
 | ID | Task | Refs | Est. |
 |---|---|---|---|
-| S5-01 | Install Prometheus (per D-03); scrape the responder. | D-03 | 3 h |
+| S5-01 | Install Prometheus (per D-03); scrape the responder. **Config ready 2026-12-01: `infra/prometheus/values.yaml` (kube-prometheus-stack 94.3.0, Alertmanager off, 2d retention, 15s scrape, `serviceMonitorSelectorNilUsesHelmValues: false`); added a gated `ServiceMonitor` to the chart (`serviceMonitor.enabled`, default off) that scrapes the responder `/metrics`; chart version pinned in infra/versions.env; install + enable CLI in lab-setup.md section 6. [VERIFY] live scrape (target UP) after the user installs the stack on the lab.** | D-03 | 3 h |
 | S5-02 | Install Loki; Falcosidekick Loki output; audit logs to Loki if D-05 is yes. | V-02, D-05 | 3 h |
 | S5-03 | Grafana dashboards as JSON in the repo, provisioned automatically: events by rule, actions by result, latency histograms, queue depth, dry-run flag. | NFR-OBS-02 | 4 h |
 | S5-04 | Measure memory and CPU of every component; update architecture section 7 with real values. | R-08, NFR-RES-01 | 1 h |

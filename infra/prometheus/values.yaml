@@ -1,0 +1,47 @@
+# kube-prometheus-stack values for the Kestrel lab (D-03, option A). Install into the `monitoring`
+# namespace (the responder's NetworkPolicy allows ingress from it). Alertmanager is disabled; short
+# retention and a 15s scrape interval keep memory within the VM budget (architecture section 7). If
+# the VM is tight (R-08), fall back: disable nodeExporter/kube-state-metrics, or D-03 option B.
+
+alertmanager:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Discover ServiceMonitors/PodMonitors/Rules in any namespace. The responder's ServiceMonitor
+    # lives in `kestrel` and does not carry the release label the operator would otherwise require.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    scrapeInterval: 15s
+    retention: 2d
+    # No persistence in the lab: metrics are short-lived and the MTTR benchmark reads audit logs, not
+    # Prometheus storage, so the default emptyDir is enough.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        memory: 1Gi
+
+grafana:
+  enabled: true
+  # Dashboards are provisioned in S5-03 via the sidecar: ConfigMaps labelled `grafana_dashboard`.
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+# kube-state-metrics and node-exporter stay on (D-03 accepted their cost). node-exporter reads host
+# /proc and /sys; if it will not schedule on the WSL2 node, disable it here rather than blocking.
+nodeExporter:
+  enabled: true
+kube-state-metrics:
+  enabled: true
