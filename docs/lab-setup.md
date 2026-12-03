@@ -175,5 +175,7 @@ helm upgrade kestrel deploy/kestrel -n kestrel --reuse-values --set serviceMonit
 | Responder target | `kubectl -n monitoring port-forward svc/kps-kube-prometheus-stack-prometheus 9090:9090`, open `http://localhost:9090/targets` | a `serviceMonitor/kestrel/kestrel-responder` target, state **UP** |
 | Metrics present | in the Prometheus UI, query `kestrel_events_received_total` | a result once the responder has seen an event |
 
-If node-exporter will not schedule on the WSL2 node, set `nodeExporter.enabled=false` in
-`infra/prometheus/values.yaml` and upgrade; the responder metrics do not depend on it.
+node-exporter is disabled in `infra/prometheus/values.yaml` (`nodeExporter.enabled: false`): on the
+WSL2 node it cannot reach host `/proc`/`/sys` and its `:9100` target stays DOWN (verified 2026-12-03).
+The responder metrics do not depend on it; re-enable it on a VM or bare-metal host if host-level
+metrics are wanted.
