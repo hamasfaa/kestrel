@@ -1,0 +1,24 @@
+{{- if .Values.serviceMonitor.enabled }}
+# Prometheus Operator ServiceMonitor for the responder's /metrics (NFR-OBS-01, D-03). Requires the
+# ServiceMonitor CRD from the kube-prometheus-stack, so it is gated behind serviceMonitor.enabled and
+# off by default; enable it once Prometheus is installed. /metrics is unauthenticated and the
+# responder's NetworkPolicy allows ingress from the monitoring namespace, so no extra wiring is needed.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "kestrel.name" . }}
+  namespace: {{ include "kestrel.namespace" . }}
+  labels:
+    {{- include "kestrel.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "kestrel.selectorLabels" . | nindent 6 }}
+  namespaceSelector:
+    matchNames:
+      - {{ include "kestrel.namespace" . }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+{{- end }}

@@ -148,3 +148,32 @@ kubectl -n attacker exec deploy/attacker -- curl -s -o /dev/null -w "payload %{h
 ```
 
 Expected: the three `nc` lines report `succeeded`, and the payload returns `200`. Reachability from the target (`attacker.attacker.svc`) is exercised in S1-05.
+
+## 6. Prometheus (metrics, S5-01)
+
+`kube-prometheus-stack` with Alertmanager disabled (D-03, option A), in the `monitoring` namespace. It
+brings the Prometheus Operator (ServiceMonitor CRD), Prometheus, Grafana, kube-state-metrics and
+node-exporter. The responder's NetworkPolicy already allows ingress from `monitoring`, and `/metrics`
+is unauthenticated, so scraping needs only a ServiceMonitor.
+
+```powershell
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update prometheus-community
+helm upgrade --install kps prometheus-community/kube-prometheus-stack -n monitoring --create-namespace --version 94.3.0 `
+  -f infra/prometheus/values.yaml
+kubectl -n monitoring rollout status deploy/kps-kube-prometheus-stack-operator --timeout=5m
+
+# Turn on the responder's ServiceMonitor (the CRD now exists):
+helm upgrade kestrel deploy/kestrel -n kestrel --reuse-values --set serviceMonitor.enabled=true
+```
+
+### Check
+
+| Check | Command | Expected |
+|---|---|---|
+| Operator up | `kubectl -n monitoring get pods` | `kps-...-operator`, `prometheus-kps-...`, `kps-grafana` Running |
+| Responder target | `kubectl -n monitoring port-forward svc/kps-kube-prometheus-stack-prometheus 9090:9090`, open `http://localhost:9090/targets` | a `serviceMonitor/kestrel/kestrel-responder` target, state **UP** |
+| Metrics present | in the Prometheus UI, query `kestrel_events_received_total` | a result once the responder has seen an event |
+
+If node-exporter will not schedule on the WSL2 node, set `nodeExporter.enabled=false` in
+`infra/prometheus/values.yaml` and upgrade; the responder metrics do not depend on it.

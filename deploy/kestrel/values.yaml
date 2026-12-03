@@ -47,6 +47,13 @@ evidence:
 service:
   port: 8080
 
+# Prometheus Operator ServiceMonitor for /metrics (D-03). Off by default because it needs the
+# ServiceMonitor CRD; enable it (helm --set serviceMonitor.enabled=true) once the kube-prometheus-
+# stack is installed (infra/prometheus/values.yaml).
+serviceMonitor:
+  enabled: false
+  interval: 15s
+
 # NetworkPolicy for the responder pod. Ingress is limited to the namespaces that legitimately reach
 # it; egress allows DNS, the kube-apiserver, and TCP 443 for Discord (NetworkPolicy has no FQDN
 # support, so Discord is "443 to anywhere", a documented limitation).
