@@ -22,7 +22,7 @@ prometheus:
         cpu: 100m
         memory: 512Mi
       limits:
-        memory: 1Gi
+        memory: 512Mi
 
 grafana:
   enabled: true
@@ -35,13 +35,14 @@ grafana:
   resources:
     requests:
       cpu: 50m
-      memory: 128Mi
-    limits:
       memory: 256Mi
+    limits:
+      memory: 512Mi
 
-# kube-state-metrics and node-exporter stay on (D-03 accepted their cost). node-exporter reads host
-# /proc and /sys; if it will not schedule on the WSL2 node, disable it here rather than blocking.
+# kube-state-metrics stays on (D-03 accepted its cost). node-exporter is disabled: on the WSL2 lab
+# node it cannot reach host /proc and /sys and its :9100 target stays DOWN (verified 2026-12-03). The
+# responder metrics do not depend on it; re-enable on a VM/bare-metal host where host metrics matter.
 nodeExporter:
-  enabled: true
+  enabled: false
 kube-state-metrics:
   enabled: true
