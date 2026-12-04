@@ -230,3 +230,27 @@ kubectl -n monitoring rollout status deploy/kps-grafana --timeout=5m
 If Loki `loki-0` stays `Pending`, check the `local-path` PVC bound (`kubectl -n monitoring get pvc`).
 Memory is the main risk on WSL2 (R-08): Loki is capped at 512Mi and Alloy at 128Mi; if the node is
 tight, stop the Falcosidekick UI/Redis or drop node-exporter rather than Loki.
+
+## 8. Grafana dashboards (S5-03)
+
+Dashboards live as JSON in [../infra/grafana/dashboards/](../infra/grafana/dashboards/) and are
+provisioned automatically. `kubectl apply -k infra/grafana` renders a ConfigMap labelled
+`grafana_dashboard`, which the kube-prometheus-stack Grafana sidecar imports (it watches every
+namespace for that label; `grafana.sidecar.dashboards` in `infra/prometheus/values.yaml`). The
+dashboard uses datasource template variables (`DS_PROMETHEUS`, `DS_LOKI`) so it binds to whatever
+Prometheus and Loki datasources Grafana has — no hard-coded UIDs.
+
+```powershell
+kubectl apply -k infra/grafana
+```
+
+### Check
+
+| Check | Command | Expected |
+|---|---|---|
+| ConfigMap present | `kubectl -n monitoring get cm kestrel-dashboards --show-labels` | label `grafana_dashboard=1` |
+| Sidecar imported it | `kubectl -n monitoring logs deploy/kps-grafana -c grafana-sc-dashboard --tail=20` | a line adding `kestrel-responder.json` |
+| Dashboard visible | Grafana → Dashboards | "Kestrel Responder" (events by rule, actions by result, latency p50/p95, queue depth, dry-run, logs) |
+
+Re-run `kubectl apply -k infra/grafana` after editing a dashboard JSON; the sidecar reloads it within
+about a minute (no Grafana restart needed).
