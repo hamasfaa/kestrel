@@ -155,7 +155,7 @@ Not granted: `pods/exec`, `pods/ephemeralcontainers`, `secrets`, any cluster-sco
 
 ## 7. Resource budget (8 GB lab host)
 
-These are **budget allocations to be validated**, not measurements. Requests and limits in values files follow this table; the first lab run records real usage in this section.
+The first table is the **budget allocation**; the second is the **[REAL DATA] measurement** of the full stack running on the lab. Requests and limits in values files follow the budget.
 
 On WSL2 the cap is set in `%UserProfile%\.wslconfig` (currently `memory=6GB`, `processors=4`, `swap=4GB`), raised to 8 GB for the Sprint 5 benchmark if needed.
 
@@ -172,6 +172,23 @@ On WSL2 the cap is set in `%UserProfile%\.wslconfig` (currently `memory=6GB`, `p
 | Kestrel Responder | 256 MB | Single replica. |
 | vulnerable-app + attacker | 256 MB | |
 | Headroom | about 2.3 GB | Page cache, spikes, kubectl, builds. |
+
+**[REAL DATA] (S5-04, 2026-12-04, `v1.37.2+k3s1`, full stack idle, `kubectl top`).** WSL2 capped at 6 GB. Memory is per-pod (sum of all containers, so Grafana/Prometheus include their config-reloader and dashboard/datasource sidecars). node-exporter is disabled on WSL2 (S5-01).
+
+| Component (pods) | Memory | CPU | Notes |
+|---|---|---|---|
+| Kestrel Responder | 86 Mi | 2 m | Limit 256 Mi; single replica. |
+| Falco | 75 Mi | 8 m | modern_ebpf DaemonSet; limit 512 Mi. |
+| Falcosidekick + UI + Redis | 35 Mi | 4 m | 12 + 9 + 14 Mi. |
+| Prometheus stack | 1027 Mi | 42 m | Prometheus 431, Grafana 531, operator 35, kube-state-metrics 30 Mi. The two big consumers. |
+| Loki | 124 Mi | 6 m | SingleBinary + filesystem; limit 512 Mi. |
+| Alloy | 46 Mi | 3 m | DaemonSet; limit 128 Mi. |
+| vulnerable-app + attacker | 59 Mi | 3 m | 39 + 20 Mi. |
+| k3s system (kube-system pods) | 88 Mi | 7 m | metrics-server 36, CoreDNS 34, local-path 18 Mi. |
+| **Sum of pods** | **~1547 Mi** | **~75 m** | |
+| **Node total** | **3342 Mi (56%)** | **169 m (4%)** | Non-pod remainder (~1.8 GB) is the k3s server, containerd, kubelet, kernel and page cache. |
+
+Idle headroom at 6 GB is ~2.6 GB. The stack fits; 6 GB does not need raising to 8 GB for idle. The Prometheus stack (Prometheus + Grafana, ~1 GB together) dominates — the first place to cut if the benchmark (S5-05) runs tight. CPU is a non-issue at idle (4 %).
 
 Prometheus packaging (decided in D-03: option A, with option B as the fallback if the stack exceeds the memory budget):
 
