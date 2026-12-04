@@ -1,0 +1,64 @@
+# Grafana Alloy for the Kestrel lab (D-05: ship the responder logs to Loki). Chart grafana/alloy
+# 1.16.0 (Alloy v1.22.0), DaemonSet. Only the responder stdout is collected — Falco alerts already
+# reach Loki through Falcosidekick — so the pipeline stays small and the default RBAC (which already
+# grants pods, pods/log, namespaces for loki.source.kubernetes) is enough. Install into `monitoring`.
+# Keys checked against `helm show values grafana/alloy --version 1.16.0` (S5-02).
+
+alloy:
+  configMap:
+    content: |-
+      // Discover pods in the responder namespace only.
+      discovery.kubernetes "kestrel" {
+        role = "pod"
+        namespaces {
+          names = ["kestrel"]
+        }
+      }
+
+      // Keep only the responder pods and set stable log labels.
+      discovery.relabel "responder" {
+        targets = discovery.kubernetes.kestrel.targets
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          regex         = "kestrel-responder"
+          action        = "keep"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          target_label = "job"
+          replacement  = "kestrel/responder"
+        }
+      }
+
+      // Tail container logs through the Kubernetes API (no host log mounts needed).
+      loki.source.kubernetes "responder" {
+        targets    = discovery.relabel.responder.output
+        forward_to = [loki.write.default.receiver]
+      }
+
+      // Push to the lab Loki.
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+        }
+      }
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+controller:
+  type: daemonset

@@ -50,6 +50,12 @@ falcosidekick:
     discord:
       # Raw alerts channel. Kestrel's response summaries go to a separate channel (D-07).
       minimumpriority: notice
+    loki:
+      # Lab Loki in the monitoring namespace (S5-02, D-05). A non-empty hostport enables the output;
+      # endpoint defaults to /loki/api/v1/push. Alerts land on the same Grafana timeline as the
+      # responder logs that Alloy ships (infra/alloy/values.yaml).
+      hostport: http://loki.monitoring.svc.cluster.local:3100
+      minimumpriority: notice
     # Forward events to the Kestrel responder (S2-10, V-01). The X-Kestrel-Token header is supplied
     # by the falcosidekick-outputs Secret (WEBHOOK_CUSTOMHEADERS), not here.
     webhook:

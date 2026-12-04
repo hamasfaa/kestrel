@@ -38,6 +38,14 @@ grafana:
       memory: 256Mi
     limits:
       memory: 512Mi
+  # Loki datasource (S5-02, D-05) so logs query from the same Grafana as the Prometheus metrics.
+  # Loki runs single-tenant (auth_enabled: false), so no X-Scope-OrgID header is needed.
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      uid: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
 
 # kube-state-metrics stays on (D-03 accepted its cost). node-exporter is disabled: on the WSL2 lab
 # node it cannot reach host /proc and /sys and its :9100 target stays DOWN (verified 2026-12-03). The
