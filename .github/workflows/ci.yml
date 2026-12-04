@@ -136,7 +136,7 @@ jobs:
       - name: Shellcheck
         # warning severity: fail on real bugs; the lab scripts use intentional info-level patterns
         # (SC2086 word splitting, SC1091 dynamic source). -x follows the sourced lib.sh.
-        run: cd "$GITHUB_WORKSPACE" && shellcheck -x --severity=warning attacks/*.sh infra/kind/*.sh
+        run: cd "$GITHUB_WORKSPACE" && shellcheck -x --severity=warning attacks/*.sh infra/kind/*.sh benchmark/*.sh
 
   # build + scan + sbom run as one job so the runtime image is built once and read from the local
   # daemon by the later steps; there is no registry here (publish by digest is S4-04).
