@@ -1,0 +1,8 @@
+# Benchmark output is generated on the lab and is large/noisy; keep it out of git by default.
+# To keep a specific run for the MTTR notebook (S5-06), force-add it by name:
+#   git add -f benchmark/results/mttr-<ts>.jsonl benchmark/results/env-<ts>.json
+*.log
+*.jsonl
+env-*.json
+# Keep this directory tracked.
+!.gitignore
