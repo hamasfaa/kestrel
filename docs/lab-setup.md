@@ -209,14 +209,21 @@ kubectl -n monitoring rollout status daemonset/alloy --timeout=5m
 helm upgrade falco falcosecurity/falco -n falco --version 9.2.2 `
   -f infra/falco/values.yaml `
   --set-file "customRules.kestrel_rules\.yaml=infra/falco/rules/kestrel_rules.yaml"
+
+# Re-apply kube-prometheus-stack so Grafana provisions the Loki datasource (added to its values in
+# S5-02). Grafana loads datasources at startup, so restart it after the upgrade.
+helm upgrade kps prometheus-community/kube-prometheus-stack -n monitoring --version 94.3.0 `
+  -f infra/prometheus/values.yaml
+kubectl -n monitoring rollout restart deploy/kps-grafana
+kubectl -n monitoring rollout status deploy/kps-grafana --timeout=5m
 ```
 
 ### Check
 
 | Check | Command | Expected |
 |---|---|---|
-| Loki ready | `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` | `loki-0` Running (1/1) |
-| Alloy ready | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy` | one `alloy-...` per node, Running |
+| Loki ready | `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` | `loki-0` Running 2/2 (loki + config-reloader sidecar) |
+| Alloy ready | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy` | one `alloy-...` per node, Running 2/2 |
 | Responder logs in Loki | Grafana → Explore → Loki, query `{job="kestrel/responder"}` | the responder's JSON log lines |
 | Falco alerts in Loki | Grafana → Explore → Loki, query `{source="syscall"}` after an attack | Falco alert entries (Falcosidekick labels alerts by event source, rule, priority) |
 
