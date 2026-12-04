@@ -179,3 +179,54 @@ node-exporter is disabled in `infra/prometheus/values.yaml` (`nodeExporter.enabl
 WSL2 node it cannot reach host `/proc`/`/sys` and its `:9100` target stays DOWN (verified 2026-12-03).
 The responder metrics do not depend on it; re-enable it on a VM or bare-metal host if host-level
 metrics are wanted.
+
+The Loki datasource is provisioned from `infra/prometheus/values.yaml` (`grafana.additionalDataSources`),
+so logs are queryable from the same Grafana once Loki is installed (section 7).
+
+## 7. Loki and Alloy (logs, S5-02)
+
+Logs go to Grafana Loki so Falco alerts and the responder's actions sit on one timeline (D-05).
+`grafana/loki` runs in SingleBinary mode with filesystem storage (no object store, no HA); `grafana/alloy`
+is a DaemonSet that ships the responder's stdout. Both install into the `monitoring` namespace and push
+to `http://loki.monitoring.svc.cluster.local:3100`. Falcosidekick writes Falco alerts to the same Loki
+(its output is already configured in `infra/falco/values.yaml`).
+
+```powershell
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update grafana
+
+# Loki (single binary, filesystem). Pinned LOKI_CHART_VERSION.
+helm upgrade --install loki grafana/loki -n monitoring --version 7.7.0 `
+  -f infra/loki/values.yaml
+kubectl -n monitoring rollout status statefulset/loki --timeout=5m
+
+# Alloy (DaemonSet) ships the responder logs. Pinned ALLOY_CHART_VERSION.
+helm upgrade --install alloy grafana/alloy -n monitoring --version 1.16.0 `
+  -f infra/alloy/values.yaml
+kubectl -n monitoring rollout status daemonset/alloy --timeout=5m
+
+# Re-apply Falco so Falcosidekick picks up the new Loki output (section 3.2 upgrade with the Loki key).
+helm upgrade falco falcosecurity/falco -n falco --version 9.2.2 `
+  -f infra/falco/values.yaml `
+  --set-file "customRules.kestrel_rules\.yaml=infra/falco/rules/kestrel_rules.yaml"
+
+# Re-apply kube-prometheus-stack so Grafana provisions the Loki datasource (added to its values in
+# S5-02). Grafana loads datasources at startup, so restart it after the upgrade.
+helm upgrade kps prometheus-community/kube-prometheus-stack -n monitoring --version 94.3.0 `
+  -f infra/prometheus/values.yaml
+kubectl -n monitoring rollout restart deploy/kps-grafana
+kubectl -n monitoring rollout status deploy/kps-grafana --timeout=5m
+```
+
+### Check
+
+| Check | Command | Expected |
+|---|---|---|
+| Loki ready | `kubectl -n monitoring get pods -l app.kubernetes.io/name=loki` | `loki-0` Running 2/2 (loki + config-reloader sidecar) |
+| Alloy ready | `kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy` | one `alloy-...` per node, Running 2/2 |
+| Responder logs in Loki | Grafana → Explore → Loki, query `{job="kestrel/responder"}` | the responder's JSON log lines |
+| Falco alerts in Loki | Grafana → Explore → Loki, query `{source="syscall"}` after an attack | Falco alert entries (Falcosidekick labels alerts by event source, rule, priority) |
+
+If Loki `loki-0` stays `Pending`, check the `local-path` PVC bound (`kubectl -n monitoring get pvc`).
+Memory is the main risk on WSL2 (R-08): Loki is capped at 512Mi and Alloy at 128Mi; if the node is
+tight, stop the Falcosidekick UI/Redis or drop node-exporter rather than Loki.

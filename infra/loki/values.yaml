@@ -1,0 +1,73 @@
+# Grafana Loki for the Kestrel lab (D-05: yes — responder audit logs and Falco alerts share one
+# Grafana timeline). Chart grafana/loki 7.7.0 (Loki 3.6.20), SingleBinary mode with filesystem
+# storage: no object store, no HA, lab-sized. Install into the `monitoring` namespace alongside
+# Prometheus and Grafana. Every key below was checked against
+# `helm show values grafana/loki --version 7.7.0` (S5-02).
+#
+# Clients push to http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push :
+#   - Falcosidekick (namespace falco) via its Loki output (infra/falco/values.yaml)
+#   - Grafana Alloy (namespace monitoring) shipping the responder stdout (infra/alloy/values.yaml)
+
+deploymentMode: SingleBinary
+
+loki:
+  # Single-tenant lab: no X-Scope-OrgID header required on reads or writes.
+  auth_enabled: false
+  commonConfig:
+    # One instance, so no replication (the chart default of 3 fails on a single-binary install).
+    replication_factor: 1
+  storage:
+    type: filesystem
+  # A real install needs an explicit schema; tsdb + v13 is the current Loki 3.x schema.
+  schemaConfig:
+    configs:
+      - from: "2024-04-01"
+        store: tsdb
+        object_store: filesystem
+        schema: v13
+        index:
+          prefix: loki_index_
+          period: 24h
+  limits_config:
+    # Short retention for the lab; the compactor below enforces deletion.
+    retention_period: 72h
+  compactor:
+    retention_enabled: true
+    delete_request_store: filesystem
+
+# One Loki pod. In SingleBinary mode the scalable topologies must be zero.
+singleBinary:
+  replicas: 1
+  persistence:
+    enabled: true
+    size: 2Gi
+    storageClass: local-path
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+read:
+  replicas: 0
+write:
+  replicas: 0
+backend:
+  replicas: 0
+
+# Lab trims: these default ON in the chart and would blow the WSL2 memory budget (R-08).
+#   gateway        — nginx front proxy; clients hit the loki Service directly instead
+#   chunksCache    — memcached (default request ~8 Gi)
+#   resultsCache   — memcached
+#   lokiCanary     — a DaemonSet that writes/reads synthetic logs
+#   test           — a helm-test pod
+gateway:
+  enabled: false
+chunksCache:
+  enabled: false
+resultsCache:
+  enabled: false
+lokiCanary:
+  enabled: false
+test:
+  enabled: false
