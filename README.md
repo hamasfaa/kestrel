@@ -244,7 +244,7 @@ Sources (Falco Talon docs, read 2026-12-05): [actionners](https://falco-talon.gi
 
 ## License & disclaimer
 
-License: to be added (see S6-07). Until then, all rights reserved by the author.
+Licensed under the [MIT License](LICENSE).
 
 Kestrel and its vulnerable app and attack scripts are for **authorized, local lab use only**. The
 attack tooling targets only the in-cluster lab app and references no host or system outside the
