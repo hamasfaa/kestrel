@@ -5,7 +5,6 @@
 | Version      | 0.1 (draft)                                                        |
 | Date         | 2026-11-21                                                         |
 | Owner        | Project owner (portfolio author)                                   |
-| Source brief | [../prompt-kestrel-runtime-ir.md](../prompt-kestrel-runtime-ir.md) |
 
 ## 1. Problem
 

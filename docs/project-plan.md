@@ -155,7 +155,7 @@ Goal: someone who has never seen the project can understand it in two minutes an
 
 | ID | Task | Refs | Est. |
 |---|---|---|---|
-| S6-01 | README: problem, Mermaid diagram, quick start in five commands or fewer, MITRE table, MTTR table, security design, limitations, roadmap. | PRD section 10 | 4 h |
+| S6-01 | README: problem, Mermaid diagram, quick start in five commands or fewer, MITRE table, MTTR table, security design, limitations, roadmap. **Done 2026-12-05: root `README.md` — problem statement, context Mermaid diagram (from architecture.md), event-flow summary, MITRE ATT&CK table (6 scenarios, priorities from the installed rules), measured MTTR table ([REAL DATA], S5-05), 5-step quick start linking lab-setup, safety-by-construction, repo layout, limitations (WSL2 single-node clock, established-session survives isolate, notify tail, intentionally vulnerable app), roadmap, and a lab-only disclaimer. Deploy command mirrors deploy/kestrel/README.md. License deferred to S6-07.** | PRD section 10 | 4 h |
 | S6-02 | Record the demo GIF or video. | PRD section 10 | 2 h |
 | S6-03 | Finalize architecture, threat model and runbook against the implementation; remove closed `VERIFY` markers. | NFR-DOC-01 | 3 h |
 | S6-04 | Kestrel vs Talon table from the current Talon docs, with citations. | ADR-0001 | 1 h |
