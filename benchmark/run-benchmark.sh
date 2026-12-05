@@ -25,6 +25,10 @@ cd "$(dirname "$0")/.." || exit 1
 RUNS="${RUNS:-20}"
 SCENARIOS="${SCENARIOS:-1 2 3 4 5 6}"
 WAIT_SECONDS="${WAIT_SECONDS:-45}"
+# Settle delay after the target pod is Ready, before the attack runs. Falco needs a moment to attach
+# its syscall monitoring to the freshly restarted container; without this the attack can fire before
+# Falco is watching and the detection is missed. Raise if hit-rate is low.
+SETTLE_SECONDS="${SETTLE_SECONDS:-8}"
 OUTDIR="${OUTDIR:-benchmark/results}"
 KUBECTL="${KUBECTL:-kubectl}"
 TARGET_NS="${TARGET_NS:-vuln-app}"
@@ -50,8 +54,13 @@ echo "Recording environment -> ${env_json}"
 node_json="$("${KUBECTL}" get nodes -o json)"
 ver_json="$("${KUBECTL}" version -o json 2>/dev/null || echo '{}')"
 top_node="$("${KUBECTL}" top nodes --no-headers 2>/dev/null || echo 'unavailable')"
-dry_run="$("${KUBECTL}" -n "${RESP_NS}" get configmap -o name >/dev/null 2>&1 && \
-  "${KUBECTL}" -n "${RESP_NS}" exec deploy/kestrel-responder -- sh -c 'echo ${KESTREL_FORCE_DRY_RUN:-unset}' 2>/dev/null || echo 'unknown')"
+# Read the effective policy's default dryRun from the mounted ConfigMap -- this is what actually
+# decides dry-run, not the KESTREL_FORCE_DRY_RUN env var (which only forces it ON). The first
+# `dryRun:` in the file is defaults.dryRun. grep/awk run on the host, so in-container tools are moot.
+policy_cm="${POLICY_CM:-kestrel-responder-policy}"
+dry_run="$("${KUBECTL}" -n "${RESP_NS}" get configmap "${policy_cm}" -o jsonpath='{.data.policy\.yaml}' 2>/dev/null \
+  | grep -iE '^[[:space:]]*dryRun:' | head -1 | awk '{print $2}')"
+dry_run="${dry_run:-unknown}"
 versions_env="$(cat infra/versions.env 2>/dev/null || true)"
 
 NODE_JSON="${node_json}" VER_JSON="${ver_json}" TOP_NODE="${top_node}" \
@@ -80,7 +89,7 @@ env = {
     "server_version": ver.get("serverVersion", {}).get("gitVersion", "unknown"),
     "client_version": ver.get("clientVersion", {}).get("gitVersion", "unknown"),
     "top_node_at_start": os.environ["TOP_NODE"].strip(),
-    "responder_force_dry_run": os.environ["DRY_RUN"].strip(),
+    "policy_default_dry_run": os.environ["DRY_RUN"].strip(),
     "pinned_versions": os.environ["VERSIONS_ENV"],
 }
 print(json.dumps(env, indent=2))
@@ -96,6 +105,8 @@ trap 'kill "${cap_pid}" 2>/dev/null || true' EXIT
 ensure_target() {
   "${KUBECTL}" -n "${TARGET_NS}" rollout restart deploy/vulnerable-app >/dev/null
   "${KUBECTL}" -n "${TARGET_NS}" rollout status deploy/vulnerable-app --timeout=120s >/dev/null
+  # Let Falco attach to the new container before attacking (see SETTLE_SECONDS above).
+  sleep "${SETTLE_SECONDS}"
 }
 
 current_pod() {

@@ -26,8 +26,17 @@ the parser joins each audit record back to its run.
 
 - The full lab is up (responder, Falco + Falcosidekick, vulnerable-app, attacker) — see
   [../docs/lab-setup.md](../docs/lab-setup.md).
-- The policy is **not** global dry-run (`forceDryRun: false`), or no actions run and no latency is
-  recorded. `run-benchmark.sh` records the responder's `KESTREL_FORCE_DRY_RUN` in the env file.
+- The policy runs with **`defaults.dryRun: false`**, or the responder only *decides* and never acts,
+  so the latency is detection→decision, not detection→enforcement. The shipped policy
+  (`deploy/kestrel/policy.yaml`) is `dryRun: true`; install the live lab policy for the run:
+  `helm upgrade kestrel deploy/kestrel -n kestrel --reuse-values --set-file policy=infra/lab/policy-live.yaml`
+  then `kubectl -n kestrel rollout restart deploy/kestrel-responder`. If a prior direct edit left the
+  policy ConfigMap owned by another field manager, Helm's apply fails with a `.data.policy.yaml`
+  conflict; take ownership with server-side apply instead:
+  `kubectl -n kestrel create configmap kestrel-responder-policy --from-file=policy.yaml=infra/lab/policy-live.yaml --dry-run=client -o yaml | kubectl -n kestrel apply --server-side --force-conflicts -f -`.
+  Revert to the shipped policy afterwards. `run-benchmark.sh` reads the live policy ConfigMap
+  (`kestrel-responder-policy`) and records `policy_default_dry_run` in the env file; the per-incident
+  audit records also carry each action's `dry_run`.
 - `kubectl` on PATH pointing at the lab cluster; `python` 3 on PATH; Git Bash (the scripts are bash).
 
 ## Run
@@ -44,7 +53,7 @@ Useful overrides: `SCENARIOS="1 3 6"`, `WAIT_SECONDS=60`, `RUNS=25`. Expect roug
 
 | File | Contents |
 |---|---|
-| `env-<ts>.json` | environment: node, k8s version, runtime, pinned chart versions, start-of-run `kubectl top nodes`, responder dry-run flag, parameters |
+| `env-<ts>.json` | environment: node, k8s version, runtime, pinned chart versions, start-of-run `kubectl top nodes`, `policy_default_dry_run`, parameters |
 | `runs-<ts>.jsonl` | one line per run: scenario, run, pod, start time, attack exit code |
 | `audit-<ts>.log` | raw responder log captured during the run (JSON lines) |
 | `mttr-<ts>.jsonl` | **the dataset**: one row per incident with `scenario`, `run`, `rule`, `actions`, `result`, `detection_to_response_s`, `pipeline_s` |

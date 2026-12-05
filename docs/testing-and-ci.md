@@ -54,21 +54,34 @@ Test runner: `pytest` with a `kubernetes` client fixture using the kind kubeconf
 
 1. Responder live (`dryRun: false`), one scenario at a time, cluster otherwise idle.
 2. Each run: attack script records `attack_start_ns`; responder audit records give `event.time`, `received`, and per-action `finished`.
-3. Repetitions: at least 20 per scenario (the first run after a pod restart is discarded as warm-up). The exact count goes in the README with the results.
-4. Collect audit lines with `kubectl -n kestrel logs deploy/kestrel-responder | jq 'select(.log_type=="audit")'` into `notebooks/data/<date>/audit.jsonl`, and the attack script logs alongside.
-5. `notebooks/mttr-benchmark.ipynb` computes p50/p95 per scenario for: detection latency, pipeline latency, time to containment, time to termination. Percentiles are computed from raw audit values, not from histogram buckets, because bucket interpolation rounds the result.
+3. Repetitions: at least 20 per scenario. Each run restarts the target pod so it is a fresh dedup key, and a `SETTLE_SECONDS` delay lets Falco attach to the new container before the attack (without it ~50% of detections are missed).
+4. `benchmark/run-benchmark.sh` automates this: it records the environment, captures the responder audit stream, loops scenarios × runs, then `benchmark/parse-audit.py` joins runs to incidents by pod name into `benchmark/results/mttr-<ts>.jsonl` (one row per incident, carrying per-action latencies). Commit the dataset and `env-<ts>.json` with `git add -f`; see `benchmark/README.md`.
+5. `notebooks/mttr-benchmark.ipynb` computes p50/p95 per scenario from that dataset for: pipeline latency, time to containment (`isolate`), time to termination (`terminate`), and full response. Percentiles are computed from the raw per-incident values, not from histogram buckets, because bucket interpolation rounds the result. `notify` (Discord round-trip) is reported separately so it does not inflate the containment/termination figures.
 6. Record environment with the results: lab host type (WSL2 or VM), vCPU/RAM limits, kernel, k3s version, Falco version, responder image digest.
 
 ### Clock caveat
 
 All timestamps come from the same node clock (single-node lab). On multi-node clusters, Falco's event time and the responder's clock would need NTP alignment before these numbers mean anything.
 
-### README table format
+### Measured results
 
-| Scenario | n | Detection p50 / p95 | Containment p50 / p95 | Termination p50 / p95 |
-|---|---|---|---|---|
-| 1 | `[REAL DATA]` | | n/a | n/a |
-| ... | | | | |
+**[REAL DATA] 2026-12-05.** 120 incidents, 20 per scenario, 100% detection, live policy
+(`infra/lab/policy-live.yaml`, `dryRun: false`). Lab: WSL2 on Windows 11, k3s `v1.37.2+k3s1`,
+containerd `2.3.7-k3s1`, 4 vCPU / 6 GB cap, Falco `0.45.2`. Seconds; `n/a` = the scenario's policy
+has no such action. The notebook (S5-06) reproduces this from `benchmark/results/mttr-*.jsonl`.
+
+| # | Scenario (Falco rule) | n | Pipeline p50 / p95 | Containment (isolate) p50 / p95 | Termination (terminate) p50 / p95 |
+|---|---|---|---|---|---|
+| 1 | Terminal shell in container | 20 | 0.006 / 0.007 | n/a | n/a |
+| 2 | Read sensitive file untrusted | 20 | 0.004 / 0.005 | 0.033 / 0.038 | n/a |
+| 3 | Redirect STDOUT/STDIN to network | 20 | 0.006 / 0.008 | 0.037 / 0.135 | 0.095 / 0.178 |
+| 4 | Drop and execute new binary | 20 | 0.004 / 0.006 | 0.033 / 0.134 | 0.109 / 0.187 |
+| 5 | Contact K8S API server | 20 | 0.004 / 0.005 | 0.034 / 0.042 | n/a |
+| 6 | Outbound to mining-pool port | 20 | 0.003 / 0.005 | 0.029 / 0.125 | 0.097 / 0.187 |
+
+Targets met with margin: p95 containment ≤ 0.135 s (target < 5 s), p95 pipeline ≤ 0.008 s (target
+< 1 s). Full response p95 reaches 2.77 s (scenario 5) only because `notify`'s Discord round-trip
+dominates its tail — the enforcement actions themselves complete in tens to low hundreds of ms.
 
 ## 5. CI pipeline (GitHub Actions)
 

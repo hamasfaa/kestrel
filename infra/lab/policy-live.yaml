@@ -1,0 +1,56 @@
+# Lab LIVE response policy for the MTTR benchmark (S5-05). Unlike the shipped policy
+# (deploy/kestrel/policy.yaml, dryRun: true) this runs with dryRun: false so the responder really
+# labels/isolates/collects/terminates — that is what the benchmark measures. The rule set is
+# identical to the shipped policy (real Falco rule names, scenarios 1-6); only the defaults differ.
+#
+# rateLimit is raised to 100/100 (from the shipped 10/10) so the limiter does not throttle a dense
+# benchmark run and skew the measured latency. protectedNamespaces is unchanged.
+#
+# Install for a benchmark run (then revert to the shipped policy afterwards):
+#   helm upgrade kestrel deploy/kestrel -n kestrel --reuse-values \
+#     --set-file policy=infra/lab/policy-live.yaml
+#   kubectl -n kestrel rollout restart deploy/kestrel-responder
+apiVersion: kestrel.io/v1alpha1
+kind: ResponsePolicy
+
+defaults:
+  dryRun: false
+  dedupWindow: 60s
+  protectedNamespaces: [kube-system, falco, kestrel, monitoring]
+  rateLimit: { capacity: 100, refillPerMinute: 100 }
+  isolate: { detach: true, onPartial: continue }
+  evidence: { maxLogBytes: 5Mi, maxTotalBytes: 50Mi, timeout: 30s }
+
+rules:
+  # Scenario 1: could be a legitimate admin. Flag and tell a human.
+  - name: shell-in-container
+    match: { rules: ["Terminal shell in container"] }
+    actions: [label, notify]
+
+  # Scenario 2: credential access. Contain and keep evidence, do not kill.
+  - name: sensitive-file-read
+    match: { rules: ["Read sensitive file untrusted", "Search Private Keys or Passwords"] }
+    actions: [label, isolate, collect_evidence, notify]
+
+  # Scenario 3: interactive attacker access. Full response.
+  - name: reverse-shell
+    match:
+      rules:
+        - "Redirect STDOUT/STDIN to Network Connection in Container"
+        - "Netcat Remote Code Execution in Container"
+    actions: [label, isolate, collect_evidence, terminate, notify]
+
+  # Scenario 4: container drift. Full response.
+  - name: container-drift
+    match: { rules: ["Drop and execute new binary in container"] }
+    actions: [label, isolate, collect_evidence, terminate, notify]
+
+  # Scenario 5: API recon with the service account token. Contain, keep evidence.
+  - name: k8s-api-recon
+    match: { rules: ["Contact K8S API Server From Container"] }
+    actions: [label, isolate, collect_evidence, notify]
+
+  # Scenario 6: resource hijacking. Cut egress and kill.
+  - name: crypto-mining
+    match: { rules: ["Kestrel Outbound Connection to Mining Pool Port"] }
+    actions: [label, isolate, collect_evidence, terminate, notify]
