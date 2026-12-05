@@ -1,0 +1,28 @@
+{
+  "timestamp": "20261205-141444",
+  "runs_per_scenario": 20,
+  "scenarios": [
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6"
+  ],
+  "wait_seconds": 60,
+  "node": {
+    "name": "hpvictus15",
+    "kubelet_version": "v1.37.2+k3s1",
+    "os_image": "Ubuntu 26.04.1 LTS",
+    "kernel": "6.6.87.2-microsoft-standard-WSL2",
+    "container_runtime": "containerd://2.3.7-k3s1",
+    "architecture": "amd64",
+    "capacity_cpu": "4",
+    "capacity_memory": "6069488Ki"
+  },
+  "server_version": "v1.37.2+k3s1",
+  "client_version": "v1.37.2",
+  "top_node_at_start": "hpvictus15   183m   4%    3028Mi   51%",
+  "policy_default_dry_run": "false",
+  "pinned_versions": "K3S_VERSION=\"v1.37.2+k3s1\"\n\nFALCO_CHART_VERSION=\"9.2.2\"\nFALCO_APP_VERSION=\"0.45.2\"\n\n# Prometheus stack for metrics (D-03, S5-01). kube-prometheus-stack bundles the Prometheus Operator,\n# Prometheus, Grafana, kube-state-metrics and node-exporter; Alertmanager is disabled in values.\nPROMETHEUS_STACK_CHART_VERSION=\"94.3.0\"  # app (operator) v0.95.2\n# Logs (D-05, S5-02), installed into the monitoring namespace. Loki in SingleBinary/filesystem mode;\n# Alloy DaemonSet ships the responder stdout; Falcosidekick writes Falco alerts to the same Loki.\nLOKI_CHART_VERSION=\"7.7.0\"     # app Loki v3.6.20\nALLOY_CHART_VERSION=\"1.16.0\"   # app Alloy v1.22.0\n# Falco image used by the CI `manifests` job to validate the custom rules (`falco --validate`).\nFALCO_IMAGE=\"falcosecurity/falco:0.45.2@sha256:1562a643953f938e02f47319b5214d93a235f11f646d60e9b8a516fd5a64698e\"\n# kubeconform image for rendered-manifest schema validation in CI.\nKUBECONFORM_IMAGE=\"ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e\"\n\n# CI e2e (kind, ADR-0003). Node image pinned by digest; its Kubernetes minor matches the lab (1.37).\nKIND_VERSION=\"v0.33.0\"\nKIND_NODE_IMAGE=\"kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5\"\n# Fake Discord endpoint for the e2e notify path (returns 200 to any request). Pinned by digest.\nHTTP_ECHO_IMAGE=\"hashicorp/http-echo:1.0.0@sha256:fcb75f691c8b0414d670ae570240cbf95502cc18a9ba57e982ecac589760a186\"\n# Busybox for the e2e target/monitoring/client workloads (shares the evidence-reader pin).\nBUSYBOX_IMAGE=\"busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec\""
+}

@@ -157,7 +157,7 @@ Kestrel is a Kubernetes runtime incident responder. It receives Falco alerts thr
 | Time to termination            | `terminate` completion minus `event.time`.                               | `kestrel_detection_to_response_seconds{action="terminate"}` |
 | MTTR (reported)                | p50 and p95 of time to containment and time to termination per scenario. | Benchmark notebook                                          |
 
-**Proposed targets** (to be confirmed after the first baseline run, not claims): p95 time to containment under 5 s, p95 pipeline latency under 1 s, on the lab host with dry-run off.
+**Targets** (set as proposals, confirmed by the S5-05 baseline): p95 time to containment under 5 s, p95 pipeline latency under 1 s, on the lab host with dry-run off. **[REAL DATA] 2026-12-05** (120 incidents, 20/scenario, `dryRun: false`, WSL2 lab — see testing-and-ci.md section 4): p95 time to containment ≤ 0.135 s and p95 pipeline latency ≤ 0.008 s across all scenarios, both well inside target. Time to termination p95 ≤ 0.19 s. The full-response tail (p95 up to 2.77 s) is dominated by the `notify` Discord round-trip, which is why containment/termination are reported separately.
 
 ## 10. Deliverables
 
