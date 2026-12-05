@@ -64,7 +64,7 @@ kubectl -n kestrel rollout status deploy/kestrel-responder
 ```
 
 `targetNamespaces` must match the namespaces the policy acts in, or actions get `403` at apply time.
-The shipped policy runs in dry-run; flip rules following `docs/policy-reference.md` section 7. Re-run
+The shipped policy runs in dry-run; flip rules following the policy-reference doc, section 7. Re-run
 the same command after rebuilding the image (delete the pod to pick up a `:dev` rebuild:
 `kubectl -n kestrel rollout restart deploy/kestrel-responder`).
 
