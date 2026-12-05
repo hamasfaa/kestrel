@@ -24,8 +24,8 @@ the parser joins each audit record back to its run.
 
 ## Prerequisites
 
-- The full lab is up (responder, Falco + Falcosidekick, vulnerable-app, attacker) — see
-  [../docs/lab-setup.md](../docs/lab-setup.md).
+- The full lab is up (responder, Falco + Falcosidekick, vulnerable-app, attacker) — see the
+  project's lab-setup doc.
 - The policy runs with **`defaults.dryRun: false`**, or the responder only *decides* and never acts,
   so the latency is detection→decision, not detection→enforcement. The shipped policy
   (`deploy/kestrel/policy.yaml`) is `dryRun: true`; install the live lab policy for the run:

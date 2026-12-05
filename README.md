@@ -24,6 +24,7 @@ paged.
 - [Measured response speed (MTTR)](#measured-response-speed-mttr)
 - [Quick start](#quick-start)
 - [Safety by construction](#safety-by-construction)
+- [Kestrel vs Falco Talon](#kestrel-vs-falco-talon)
 - [Repository layout](#repository-layout)
 - [Limitations](#limitations)
 - [Roadmap](#roadmap)
@@ -94,8 +95,7 @@ flowchart LR
     G --> L
 ```
 
-Full detail: [docs/architecture.md](docs/architecture.md). Responder internals:
-[docs/responder-design.md](docs/responder-design.md).
+Full detail lives in the project's architecture and responder-design docs.
 
 ## Attack scenarios & MITRE ATT&CK
 
@@ -113,8 +113,8 @@ invented. One command each.
 | 6 | Outbound to "mining pool" port | T1496 | Kestrel Outbound Connection to Mining Pool Port (Critical, custom) | label, isolate, evidence, terminate, notify | `make attack-6` |
 
 Scenario 1 only flags and notifies (an interactive shell may be a real admin); the graduated policy
-escalates to isolate/terminate for unambiguous compromise. Details:
-[docs/attack-scenarios.md](docs/attack-scenarios.md).
+escalates to isolate/terminate for unambiguous compromise. Each scenario is documented in detail in
+the project's attack-scenarios doc.
 
 ## Measured response speed (MTTR)
 
@@ -136,14 +136,13 @@ Both G5 targets are met with a large margin: **p95 time to containment ≤ 0.135
 **p95 pipeline latency ≤ 0.008 s** (target < 1 s). The full end-to-end response p95 reaches ~2.8 s
 only because the `notify` Discord round-trip dominates that tail; the in-cluster enforcement actions
 complete in tens to low-hundreds of milliseconds, which is why the responder enforces before it
-notifies. Harness and method: [benchmark/](benchmark/), [docs/testing-and-ci.md](docs/testing-and-ci.md)
-section 4. Analysis: [notebooks/mttr-benchmark.ipynb](notebooks/mttr-benchmark.ipynb).
+notifies. Harness and method: [benchmark/](benchmark/) (and the project's testing/CI doc). Analysis:
+[notebooks/mttr-benchmark.ipynb](notebooks/mttr-benchmark.ipynb).
 
 ## Quick start
 
 The lab installs from official docs (no bundled install script); pinned versions live in
-[infra/versions.env](infra/versions.env). Five steps — full detail in
-[docs/lab-setup.md](docs/lab-setup.md):
+[infra/versions.env](infra/versions.env). Five steps — full detail is in the project's lab-setup doc:
 
 1. **Lab host & cluster.** WSL2 (6 GB / 4 vCPU) and k3s with the pinned version, Traefik disabled
    (lab-setup §1–2).
@@ -182,8 +181,34 @@ kind, helm, docker, uv).
 - **Auditable & idempotent.** Every action emits a structured audit record; re-running an action
   converges rather than duplicating.
 
-Threat model: [docs/threat-model.md](docs/threat-model.md). Operations:
-[docs/runbook.md](docs/runbook.md). Policy schema: [docs/policy-reference.md](docs/policy-reference.md).
+The threat model, operations runbook and policy schema are documented with the project.
+
+## Kestrel vs Falco Talon
+
+Falco already has an official-ecosystem response engine, **[Falco Talon](https://falco-talon.github.io/docs/)**.
+Kestrel is not trying to replace it — it reimplements a narrow slice on purpose, to show the
+engineering Talon abstracts away. The table below reflects the current Talon docs (read 2026-12-05).
+
+| Dimension | Falco Talon | Kestrel |
+|---|---|---|
+| What it is | Declarative response engine (Go), maintained in the Falco ecosystem | One responder service (Python / FastAPI), this repo |
+| Breadth of actions | **17 actionners** — terminate, label, annotation, networkpolicy, exec, script, log, download, tcpdump, sysdig, delete, node cordon/drain, plus Calico/Cilium policies and `aws:lambda` / `gcp:function` | **5 actions** — label, isolate, collect_evidence, terminate, notify |
+| Evidence outputs | local file, `aws:s3`, `gcp:gcs`, `minio:s3` | local PVC bundle with a **SHA-256 manifest** (verifiable chain of custody) |
+| Notifiers | k8sevents, Slack, Loki, Elasticsearch, SMTP, webhook | Discord summary (the `notify` action) |
+| Action ordering | actions run sequentially within a rule (rules top-to-bottom); **no explicit evidence-before-terminate guarantee** (docs show it only as an example) | **enforced order**: evidence before any destructive action, contain before terminate |
+| Dry-run | rule-level `dry_run` (default `false`) | sticky, multi-layer: policy default + per-rule + a global force-on that **can never be forced off** |
+| Safety extras | rule/action `continue`, `ignore_errors` | protected namespaces, dedup, token-bucket rate limit, **UID-pinned deletes**, least-privilege RBAC |
+| Maturity | GA since v0.1.0 (Sep 2024), actively maintained | lab / portfolio project, single-node |
+
+Talon is broader, has more outputs and notifiers, and is maintained — for a real cluster it is the
+pragmatic choice, and you should **evaluate Talon first**. Kestrel earns its keep as a portfolio piece
+by making the hard parts explicit and testable: a guaranteed evidence-before-terminate order,
+idempotent UID-pinned writes, a hashed evidence chain, a sticky multi-layer dry-run, and its own
+threat model and tests. The decision is recorded in ADR-0001 (custom responder vs Falco Talon).
+
+Sources (Falco Talon docs, read 2026-12-05): [actionners](https://falco-talon.github.io/docs/actionners/list/),
+[outputs](https://falco-talon.github.io/docs/outputs/), [notifiers](https://falco-talon.github.io/docs/notifiers/),
+[rules](https://falco-talon.github.io/docs/rules/).
 
 ## Repository layout
 
@@ -196,12 +221,11 @@ Threat model: [docs/threat-model.md](docs/threat-model.md). Operations:
 | `infra/` | Pinned Helm values for k3s, Falco, Prometheus, Loki/Alloy, Grafana; kind e2e config; `infra/lab/` live benchmark policy. |
 | `benchmark/` | MTTR benchmark harness and parser. |
 | `notebooks/` | MTTR analysis notebook. |
-| `docs/` | PRD, architecture, responder design, threat model, runbook, ADRs, lab setup, testing/CI. |
 
 ## Limitations
 
 - **Single-node WSL2 lab**, not production. All timestamps come from one node clock; multi-node use
-  would need NTP alignment before the latency numbers mean anything ([ADR-0007](docs/adr/0007-wsl2-as-lab-host.md)).
+  would need NTP alignment before the latency numbers mean anything (ADR-0007).
 - **Isolation does not kill an established TCP session.** kube-router accepts `ESTABLISHED,RELATED`
   traffic, so an already-open reverse shell survives `isolate`; only new connections are blocked.
   This is why high-confidence policies end with `terminate` (measured, S3-08).
@@ -210,14 +234,13 @@ Threat model: [docs/threat-model.md](docs/threat-model.md). Operations:
 - **The vulnerable app is deliberately insecure** (command injection, runs as root, writable rootfs,
   mounted SA token) and must only run inside the lab.
 - `node-exporter` is disabled on WSL2 (no host `/proc/sys` access); responder metrics do not depend
-  on it. Open items are tracked in [docs/risks-and-open-questions.md](docs/risks-and-open-questions.md).
+  on it. Open items are tracked in the project's risks-and-open-questions doc.
 
 ## Roadmap
 
 - Production-shaped hardening: multi-node, NTP-aligned clocks, HA responder.
 - More response actions (e.g. cordon/drain, snapshot volumes) and richer evidence.
 - Pluggable notifiers beyond Discord; a notify path that does not sit on the response critical path.
-- Comparison write-up vs Falco Talon ([ADR-0001](docs/adr/0001-custom-responder-vs-falco-talon.md)).
 
 ## License & disclaimer
 

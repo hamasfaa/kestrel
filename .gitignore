@@ -36,3 +36,6 @@ case-inc-*/
 *.swp
 .DS_Store
 Thumbs.db
+
+# docs/ kept local only (personal), not tracked
+docs/
