@@ -1,0 +1,60 @@
+name: release
+
+# Publishes a release when a v* tag is pushed (e.g. v1.0.0): packages the Helm chart, generates an
+# SPDX SBOM of the responder image, pushes the chart to GHCR as an OCI artifact, and creates a
+# GitHub Release with the chart and SBOM attached. Actions are pinned by commit SHA like ci.yml.
+# This workflow cannot be dry-run locally; verify the first real tag run in the Actions tab.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write # create the GitHub Release
+  packages: write # push the Helm chart to GHCR (OCI)
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Chart version/appVersion come from the tag (strip the leading v); helm requires SemVer.
+      - name: Package Helm chart
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          helm package deploy/kestrel --version "${version}" --app-version "${version}" --destination dist
+
+      # Build the responder image locally (not pushed) so the SBOM describes the released artifact.
+      - name: Build responder image (for SBOM)
+        run: docker build -t "kestrel-responder:${GITHUB_REF_NAME}" responder
+
+      - name: Generate SBOM (SPDX JSON)
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
+        with:
+          image: kestrel-responder:${{ github.ref_name }}
+          format: spdx-json
+          output-file: dist/kestrel-responder-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      # Publish the chart to GHCR as an OCI artifact (oci://ghcr.io/hamasfaa/charts/kestrel).
+      - name: Push chart to GHCR (OCI)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
+          helm push dist/kestrel-*.tgz oci://ghcr.io/hamasfaa/charts
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/kestrel-*.tgz \
+            dist/kestrel-responder-sbom.spdx.json \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes
