@@ -5,14 +5,14 @@ description = "Kestrel responder: policy-driven automated response to Falco aler
 # Interpreter fixed by the runtime image (distroless Debian 13 ships Python 3.13), see docs/adr/0006.
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi>=0.165.0",
-    "httpx>=0.28.1",
+    "fastapi>=0.166.0",
+    "httpx>=0.29.0",
     "kubernetes>=37.0.3",
     "prometheus-client>=0.26.0",
     "pydantic>=2.14.4",
-    "pydantic-settings>=2.16.3",
+    "pydantic-settings>=2.16.4",
     "pyyaml>=6.0.4",
-    "uvicorn>=0.54.0",
+    "uvicorn>=0.56.0",
 ]
 
 [build-system]
